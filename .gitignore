@@ -1,0 +1,13 @@
+node_modules/
+site/
+island/
+*.log
+
+# личное и рабочие материалы — не публиковать
+Supa*.png
+/1.png
+/2.png
+/3.png
+/google.png
+*.csv
+ПроТекстПОРТФОЛИО_ПРОДУКТА.md

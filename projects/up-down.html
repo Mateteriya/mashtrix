@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Up&amp;Down — Mashter</title>
+    <meta name="description" content="Up&amp;Down: карточная игра, кабинет, редактор аватарок и встроенная музыкальная студия." />
+    <link rel="icon" href="../img/mt-saturn-gold.png" />
+    <link rel="alternate" type="application/json" href="../ai.json" title="Портфолио для ИИ-ассистентов" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="../css/style.css" />
+  </head>
+  <body data-base="../">
+    <header class="site-header">
+      <div class="wrap nav">
+        <a class="brand" href="../index.html"><img src="../img/mt-saturn-gold.png" alt="" />Mashter</a>
+        <button class="nav-toggle" type="button" data-nav-toggle aria-expanded="false">Меню</button>
+        <nav class="nav-links" data-nav-links>
+          <a href="../index.html">Главная</a>
+          <a href="../projects.html" aria-current="page">Проекты</a>
+          <a href="../about.html">Обо мне</a>
+          <a href="../contact.html">Связь</a>
+          <span class="tools">
+            <button class="tool" type="button" data-layer-toggle aria-pressed="false" title="Кто что делал в каждом проекте и история каждого абзаца">Авторство</button>
+            <button class="tool" type="button" data-sound-toggle aria-pressed="false" title="Звуки из студии Up&amp;Down">Звук</button>
+          </span>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="page-hero">
+        <p class="kicker">Проект · живой сайт</p>
+        <h1><span class="planet-badge planet-badge--gold" aria-hidden="true"></span>Up&amp;Down</h1>
+        
+        <p class="lead" data-born="2026-12-22" data-edited="2026-12-22" data-edits="0">Карточная игра на взятки со своим циклом на 36 картах. Можно играть сразу против ИИ, вести профиль, смотреть рейтинг и садиться за онлайн-стол. Внутри продукта спрятаны свои инструменты: полноценный редактор аватарок и музыкальная студия, в которой я сама собрала звуки и фоновую музыку игры.</p>
+        <div class="actions"><a class="btn btn-primary" href="https://up2down.ru" target="_blank" rel="noreferrer">Открыть up2down.ru</a>
+<a class="btn btn-ghost" href="https://up2down.online" target="_blank" rel="noreferrer">Открыть up2down.online</a>
+<a class="btn btn-ghost" href="https://github.com/Mateteriya/UpNDown" target="_blank" rel="noreferrer">Код на GitHub</a></div>
+      </section>
+
+      <section class="section case">
+        <div>
+          <h2 data-born="2026-12-22" data-edited="2026-12-22" data-edits="0">Задача</h2>
+<p data-born="2026-12-22" data-edited="2026-12-22" data-edits="0">Сделать игру, в которую можно сесть с телефона или компьютера: понятный стол, авторские правила, партия против ИИ и путь к сетевой игре.</p>
+<h2 data-born="2026-12-22" data-edited="2026-12-22" data-edits="0">Что сделано</h2>
+<ul data-born="2026-12-22" data-edited="2026-12-22" data-edits="0"><li>Офлайн-партия на 3 и 4 игрока, уровни ИИ, сохранение незавершённой игры.</li><li>Правила с бескозыркой и тёмной, подсчёт заказа и взяток.</li><li>Профиль, кабинет, рейтинг и история партий.</li><li>Редактор аватарок: шаблоны, фото, рисование, стикеры, рамки, бейдж, 3D-финиш.</li><li>Встроенная музыкальная студия: синтез инструментов, аккорды, бит, слои мелодий и звуки для игры.</li><li>Вход через почту и внешние сервисы, включая VK и Яндекс.</li><li>Онлайн-лобби и игровой сервер на Node.js с WebSocket.</li><li>PWA, русская и английская локализация, звук.</li><li>Мировое зеркало и отдельный адрес для открытия из РФ.</li></ul>
+<h2 data-born="2026-12-22" data-edited="2026-12-22" data-edits="0">Спрятанная музыкальная студия</h2>
+<p data-born="2026-12-22" data-edited="2026-12-22" data-edits="0">Внутри игры есть студия, в которой сделаны все 19 игровых звуков и музыка стола. Она открывается особым жестом в главном меню и не видна обычному игроку. Звуки этого портфолио — оттуда же.</p>
+<ul data-born="2026-12-22" data-edited="2026-12-22" data-edits="0"><li><strong>Клавиатура на 49 клавиш</strong>: играть можно мышью, пальцем или с компьютерной клавиатуры. Её можно вынести в плавающее окно, перетаскивать и растягивать за любой край; положение и размер запоминаются.</li><li><strong>Девять инструментов, синтезированных кодом</strong>: рояль, Rhodes, Wurlitzer, Clavinet, гитара, бас, колокольчики и другие. Сэмплов нет: звук рассчитывается формулами, у рояля смоделированы жёсткость и расстройка струн.</li><li><strong>Живая игра</strong>: сила удара зависит от места нажатия на клавишу и от нажима стилуса, есть педаль на Caps Lock, глиссандо и аккорд без «лесенки».</li><li><strong>Музыкальный режим</strong>: запись слоёв поверх петли с квантованием, сетка барабанов с десятью ритмами, шесть фоновых «атмосфер», мультитрек и нотный стан.</li><li><strong>Звук прямо в игру</strong>: готовый звук сохраняется в WAV и сразу заменяет игровой без перезагрузки. Пресеты синхронизируются с облаком.</li></ul>
+<details class="secret" data-born="2026-12-22" data-edited="2026-12-22" data-edits="0"><summary>Как открыть студию</summary><p>Главное меню: тройное касание заголовка «Up&amp;Down» или долгое нажатие на значок звука.</p></details>
+<div class="note" data-born="2026-12-22" data-edited="2026-12-22" data-edits="0"><p>Студия — рабочий инструмент внутри продукта. Дальше: запись с микрофона, MIDI-клавиатура, стерео-экспорт и публикация звуков для всех игроков прямо из студии.</p></div>
+          <div class="facts">
+            <div class="fact"><span>Пульс</span><span class="pulse-line"><svg class="spark" viewBox="0 0 84 20" aria-hidden="true"><rect x="0" y="16.25" width="5" height="3.75" rx="1.5"/><rect x="7" y="7.25" width="5" height="12.75" rx="1.5"/><rect x="14" y="14" width="5" height="6" rx="1.5"/><rect x="21" y="2" width="5" height="18" rx="1.5"/><rect x="28" y="14" width="5" height="6" rx="1.5"/><rect x="35" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="42" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="49" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="56" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="63" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="70" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="77" y="17" width="5" height="3" rx="1.5"/></svg><span>4 коммита за месяц · последний 22 дек. 2026 · сайт открывается</span></span></div>
+            <div class="fact"><span>Игроки</span>Один человек играет каждый день с февраля, ещё несколько заходят время от времени</div>
+            <div class="fact"><span>Стек</span>React, TypeScript, Vite, PWA, Web Audio, Node.js, WebSocket, Supabase</div>
+            <div class="fact"><span>Статус</span>Игра открывается в браузере. Онлайн-стол ещё развивается, вход через Google сейчас чиню</div>
+            <div class="fact"><span>Объём студии</span>Около 23 тыс. строк: синтез, секвенсор, мультитрек, нотный стан, облачные пресеты</div>
+          </div>
+          <div class="authorship" data-layer-only>
+            <span class="authorship-title">Кто что делал</span>
+            <ul><li class="who who--me"><b>Правила и сценарии</b>я</li><li class="who who--mix"><b>Интерфейс</b>я + ИИ</li><li class="who who--me"><b>Звуки и музыка</b>я</li><li class="who who--ai"><b>Код</b>ИИ, под моим руководством</li><li class="who who--me"><b>Тестирование и запуск</b>я</li></ul>
+          </div>
+        </div>
+        <div class="gallery">
+          <img src="../img/updown-menu.jpg" alt="Главное меню Up&amp;Down" loading="lazy" />
+          <img src="../img/updown-table.jpg" alt="Карты на столе" loading="lazy" />
+          <img src="../img/updown-chat.jpg" alt="Стол и чат" loading="lazy" />
+          <img src="../img/updown-capsule.jpg" alt="Капсула входа и профиля" loading="lazy" />
+        </div>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="wrap footer-row">
+        <span class="footer-brand"><img class="footer-saturn" data-secret src="../img/mt-saturn-gold.png" alt="" />Mashter · Up&amp;Down</span>
+        <span class="footer-links">
+          <a href="../projects/mult-terra.html">Следующий: Mult-terra</a>
+          <a href="../resume.html">Резюме</a>
+          <a href="../llms.txt" title="Текстовая версия для ИИ-ассистентов">Для ИИ</a>
+        </span>
+      </div>
+    </footer>
+    
+    <script src="../js/sound.js"></script>
+    <script src="../js/main.js"></script>
+    
+  </body>
+</html>

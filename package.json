@@ -1,0 +1,11 @@
+{
+  "name": "mashter-portfolio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build/build.mjs",
+    "pulse": "node build/pulse.mjs",
+    "update": "node build/pulse.mjs && node build/build.mjs",
+    "serve": "node build/serve.mjs 8781"
+  }
+}

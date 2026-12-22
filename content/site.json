@@ -1,0 +1,53 @@
+{
+  "brand": "Mashter",
+  "lang": "ru",
+  "email": "mateteriya@gmail.com",
+  "github": "https://github.com/Mateteriya",
+  "nav": [
+    { "href": "index.html", "label": "Главная" },
+    { "href": "projects.html", "label": "Проекты" },
+    { "href": "about.html", "label": "Обо мне" },
+    { "href": "contact.html", "label": "Связь" }
+  ],
+  "dilemmas": {
+    "title": "Подобрать под вас",
+    "lead": "Три вопроса — и проекты разложатся в нужном порядке.",
+    "questions": [
+      {
+        "id": "who",
+        "text": "Вы ищете…",
+        "options": [
+          { "label": "человека в команду", "tags": { "team": 2, "itsm": 1 } },
+          { "label": "исполнителя на задачу", "tags": { "project": 2, "tool": 1 } }
+        ]
+      },
+      {
+        "id": "kind",
+        "text": "Вам ближе…",
+        "options": [
+          { "label": "игры и творчество", "tags": { "game": 2, "art": 2, "sound": 1 } },
+          { "label": "инструменты и сервисы", "tags": { "tool": 2, "wish": 1, "itsm": 1 } }
+        ]
+      },
+      {
+        "id": "look",
+        "text": "Хочется сначала увидеть…",
+        "options": [
+          { "label": "живой продукт", "tags": { "live": 2, "players": 2 } },
+          { "label": "как устроено внутри", "tags": { "engineering": 2, "code": 1 } }
+        ]
+      }
+    ],
+    "advice": [
+      { "when": "team", "text": "Начните с «Обо мне»: там основная работа, сильные стороны и что я ищу.", "href": "about.html" },
+      { "when": "project", "text": "Посмотрите разборы проектов: у каждого — что сделано, стек и планы.", "href": "projects.html" }
+    ]
+  },
+  "pulse": {
+    "up-down": { "repo": "D:/Projects/UpNDown", "live": "https://up2down.online" },
+    "mult-terra": { "repo": "D:/Projects/Mult-terra" },
+    "wantom": { "repo": "D:/Projects/MyWish" },
+    "protext": { "repo": "D:/Projects/ProText" },
+    "cosmos": { "repo": "D:/Projects/NewDreamer/cosmos-of-hopes", "live": "https://cosmos-of-hopes.vercel.app" }
+  }
+}

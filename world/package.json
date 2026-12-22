@@ -1,0 +1,30 @@
+{
+  "name": "mashter-world",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5190",
+    "dev:open": "vite --mode open --port 5192",
+    "build": "vite build && vite build --mode open",
+    "build:studio": "vite build",
+    "build:open": "vite build --mode open",
+    "preview": "vite preview --port 5191"
+  },
+  "dependencies": {
+    "@react-three/drei": "^10.7.7",
+    "@react-three/fiber": "^9.4.2",
+    "@react-three/postprocessing": "^3.0.4",
+    "postprocessing": "^6.37.0",
+    "react": "19.2.1",
+    "react-dom": "19.2.1",
+    "three": "^0.182.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/three": "^0.182.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "typescript": "^5.9.0",
+    "vite": "^7.2.0"
+  }
+}

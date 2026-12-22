@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mult-terra — Mashter</title>
+    <meta name="description" content="Mult-terra: покадровый редактор мультиков в браузере — слои, фигуры, умная заливка, текст по кривой, озвучка, экспорт GIF и видео." />
+    <link rel="icon" href="../img/mt-saturn-gold.png" />
+    <link rel="alternate" type="application/json" href="../ai.json" title="Портфолио для ИИ-ассистентов" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="../css/style.css" />
+  </head>
+  <body data-base="../">
+    <header class="site-header">
+      <div class="wrap nav">
+        <a class="brand" href="../index.html"><img src="../img/mt-saturn-gold.png" alt="" />Mashter</a>
+        <button class="nav-toggle" type="button" data-nav-toggle aria-expanded="false">Меню</button>
+        <nav class="nav-links" data-nav-links>
+          <a href="../index.html">Главная</a>
+          <a href="../projects.html" aria-current="page">Проекты</a>
+          <a href="../about.html">Обо мне</a>
+          <a href="../contact.html">Связь</a>
+          <span class="tools">
+            <button class="tool" type="button" data-layer-toggle aria-pressed="false" title="Кто что делал в каждом проекте и история каждого абзаца">Авторство</button>
+            <button class="tool" type="button" data-sound-toggle aria-pressed="false" title="Звуки из студии Up&amp;Down">Звук</button>
+          </span>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="page-hero">
+        <p class="kicker">Проект · открытый код</p>
+        <h1><span class="planet-badge planet-badge--lavender" aria-hidden="true"></span>Mult-terra</h1>
+        <p class="mascot-row" aria-hidden="true"><img src="../img/mt-saturn-gold.png" alt="" /><img src="../img/mt-ufo.png" alt="" /><img src="../img/mt-fox.png" alt="" /><img src="../img/mt-satellite.png" alt="" /><img src="../img/mt-rocket.png" alt="" /><img src="../img/mt-comet.png" alt="" /></p>
+        <p class="lead" data-born="2026-12-22" data-edited="2026-12-22" data-edits="0">Покадровый редактор мультиков, который открывается одним файлом в браузере — без сервера и установки. Начинался как подарок дочке и вырос в полноценный инструмент: слои, фигуры, умная заливка, текст по кривой, анимация объектов, озвучка с микрофона и экспорт в GIF и видео.</p>
+        <div class="actions"><a class="btn btn-primary" href="https://github.com/Mateteriya/Mult-terra" target="_blank" rel="noreferrer">Открыть репозиторий</a></div>
+      </section>
+
+      <section class="section case">
+        <div>
+          <h2 data-born="2026-12-22" data-edited="2026-12-22" data-edits="0">Задача</h2>
+<p data-born="2026-12-22" data-edited="2026-12-22" data-edits="0">Сделать редактор, в котором ребёнок может нарисовать мультик сам, а взрослому хватает точных инструментов: слои, фигуры с поворотом, заливка по градиенту, звук и экспорт. Всё должно работать локально в браузере и не терять работу.</p>
+<h2 data-born="2026-12-22" data-edited="2026-12-22" data-edits="0">Самое интересное</h2>
+<ul data-born="2026-12-22" data-edited="2026-12-22" data-edits="0"><li><strong>Фигуры с «компасом».</strong> 14 видов, включая объёмную стрелку и сердце с регулируемой «впадиной». Поворот за кольцо с прилипанием к 90° и подсветкой момента выравнивания.</li><li><strong>Умная заливка.</strong> Три способа найти область: по цвету, по непрозрачности и «по шагу цвета» — позволяет залить градиентную звезду на градиентном фоне.</li><li><strong>«Рука».</strong> Клик выделяет нарисованный объект на слое — его можно двигать, крутить, масштабировать и перекрашивать.</li><li><strong>Текст по кривой.</strong> Восемь форм строки: дуги, волны, вертикаль, наклон. Живое превью, надпись остаётся редактируемой после вставки.</li><li><strong>Озвучка.</strong> Несколько дорожек, клипы перетаскиваются на нужный кадр, у каждого своя скорость. Запись с микрофона и экспорт в WAV, MP3 и FLAC.</li><li><strong>Большой холст во второй вкладке.</strong> Вкладки сами договариваются, кто редактирует кадр, — без сервера, через BroadcastChannel.</li></ul>
+<h2 data-born="2026-12-22" data-edited="2026-12-22" data-edits="0">Что ещё умеет</h2>
+<ul data-born="2026-12-22" data-edited="2026-12-22" data-edits="0"><li>Кисть, карандаш и ручка, ластик, пипетка; палитра сохранённых цветов.</li><li>Вырезание прямоугольником, овалом, звездой и лассо; «Убрать фон»; замена цвета с допуском.</li><li>Отмена и повтор отдельно для каждого кадра; «Вставить прошлый кадр».</li><li>Объекты из библиотеки с ключевыми позами — плавное движение между кадрами.</li><li>Подписи кадров, оглавление с поиском, лента-«гармошка» для длинных мультиков.</li><li>Автосохранение в браузер и пять предыдущих версий для восстановления.</li><li>Шесть тем оформления; в детской теме инструменты стоят кругом вокруг активного.</li></ul>
+<h2 data-born="2026-12-22" data-edited="2026-12-22" data-edits="0">Инженерная часть</h2>
+<ul data-born="2026-12-22" data-edited="2026-12-22" data-edits="0"><li>Сборка слоёв на холст не чаще раза за кадр анимации, переиспользуемые буферы, миниатюры сразу в целевом размере.</li><li>Поиск областей порциями по 14 мс — окно не зависает даже на большом рисунке.</li><li>Пиксели кадров хранятся в IndexedDB сырыми буферами, автосохранения сдвигаются по кругу в одной транзакции.</li><li>Звук ставится в расписание Web Audio по абсолютному времени; собственный WAV-кодировщик.</li></ul>
+<div class="note" data-born="2026-12-22" data-edited="2026-12-22" data-edits="0"><p>Дальше: видео со звуком, полностью офлайновый экспорт, удаление и перестановка кадров, разделение кода на модули.</p></div>
+          <div class="facts">
+            <div class="fact"><span>Пульс</span><span class="pulse-line"><svg class="spark" viewBox="0 0 84 20" aria-hidden="true"><rect x="0" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="7" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="14" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="21" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="28" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="35" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="42" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="49" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="56" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="63" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="70" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="77" y="2" width="5" height="18" rx="1.5"/></svg><span>последняя правка 19 дек. 2026</span></span></div>
+            <div class="fact"><span>Стек</span>JavaScript, Canvas 2D, Web Audio, MediaRecorder, IndexedDB, BroadcastChannel — без фреймворков</div>
+            <div class="fact"><span>Объём продукта</span>Около 15 тыс. строк логики и шесть тем оформления</div>
+          </div>
+          <div class="authorship" data-layer-only>
+            <span class="authorship-title">Кто что делал</span>
+            <ul><li class="who who--me"><b>Замысел</b>я</li><li class="who who--mix"><b>Инструменты и темы</b>я + ИИ</li><li class="who who--ai"><b>Код</b>ИИ, под моим руководством</li><li class="who who--me"><b>Тестирование</b>я</li></ul>
+          </div>
+        </div>
+        <div class="gallery">
+          <img src="../img/multterra-space.gif" alt="Анимация из редактора: неоновые сатурны, НЛО, ракета, спутник, комета и лис-космонавт плывут по орбите над планетой" loading="lazy" />
+          <img src="../img/multterra-main.jpg" alt="Редактор в теме mimimitr: инструменты по кругу, космическая сцена, кадры на таймлайне и дорожка с мелодией" loading="lazy" />
+          <img src="../img/multterra-terra.jpg" alt="Та же сцена в космической теме terra с неоновой подсветкой холста" loading="lazy" />
+        </div>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="wrap footer-row">
+        <span class="footer-brand"><img class="footer-saturn" data-secret src="../img/mt-saturn-gold.png" alt="" />Mashter · Mult-terra</span>
+        <span class="footer-links">
+          <a href="../projects/wantom.html">Следующий: wantom.</a>
+          <a href="../resume.html">Резюме</a>
+          <a href="../llms.txt" title="Текстовая версия для ИИ-ассистентов">Для ИИ</a>
+        </span>
+      </div>
+    </footer>
+    
+    <script src="../js/sound.js"></script>
+    <script src="../js/main.js"></script>
+    
+  </body>
+</html>

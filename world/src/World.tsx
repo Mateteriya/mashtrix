@@ -1,0 +1,490 @@
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import * as THREE from "three";
+import { useFrame, useThree } from "@react-three/fiber";
+import { Html, MeshReflectorMaterial, Sparkles, Stars, useScroll } from "@react-three/drei";
+import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
+import Lighthouse from "./buildings/Lighthouse";
+import Observatory from "./buildings/Observatory";
+import RegretRecyclingStation, { type EscalatorDirection, type EscalatorPath } from "./buildings/RegretRecyclingStation";
+import CalmPowerStation from "./buildings/CalmPowerStation";
+import Saturn from "./buildings/Saturn";
+import PurplePlanet from "./buildings/PurplePlanet";
+import { SECTIONS, type LiftItem, type Vec3 } from "./sections";
+
+const TOP = 0.28;
+const v = (a: Vec3) => new THREE.Vector3(...a);
+const smooth = (t: number) => t * t * (3 - 2 * t);
+
+export const scrollBridge: { el: HTMLElement | null; pages: number } = { el: null, pages: SECTIONS.length };
+
+export function goToSection(id: string) {
+  const i = SECTIONS.findIndex((s) => s.id === id);
+  const el = scrollBridge.el;
+  if (i < 0 || !el) return;
+  const max = el.scrollHeight - el.clientHeight;
+  el.scrollTo({ top: (max * i) / (SECTIONS.length - 1), behavior: "smooth" });
+}
+
+const SIDE_SHIFT: Record<string, number> = { left: -0.17, right: 0.17, center: 0 };
+
+function CameraRig({ onSection, inspect }: { onSection: (i: number) => void; inspect: boolean }) {
+  const scroll = useScroll();
+  const { camera, pointer, size } = useThree();
+  const cams = useMemo(() => SECTIONS.map((s) => v(s.camera)), []);
+  const targets = useMemo(() => SECTIONS.map((s) => v(s.target)), []);
+  const shifts = useMemo(() => SECTIONS.map((s) => SIDE_SHIFT[s.side] ?? 0), []);
+  const look = useRef(v(SECTIONS[0].target));
+  const goalPos = useMemo(() => new THREE.Vector3(), []);
+  const goalLook = useMemo(() => new THREE.Vector3(), []);
+  const offset = useMemo(() => new THREE.Vector3(), []);
+  const sph = useMemo(() => new THREE.Spherical(), []);
+  const shift = useRef(0);
+  const orbit = useRef({ yaw: 0, pitch: 0, zoom: 1, goalYaw: 0, goalPitch: 0, goalZoom: 1 });
+  const last = useRef(-1);
+  scrollBridge.el = scroll.el;
+
+  useEffect(() => {
+    const el = scroll.el;
+    const o = orbit.current;
+    if (!inspect) {
+      o.goalYaw = 0;
+      o.goalPitch = 0;
+      o.goalZoom = 1;
+      el.style.overflowY = "auto";
+      el.style.cursor = "";
+      return;
+    }
+    el.style.overflowY = "hidden";
+    el.style.cursor = "grab";
+    let drag: { x: number; y: number } | null = null;
+    const down = (e: PointerEvent) => {
+      drag = { x: e.clientX, y: e.clientY };
+      el.style.cursor = "grabbing";
+    };
+    const move = (e: PointerEvent) => {
+      if (!drag) return;
+      o.goalYaw -= ((e.clientX - drag.x) / size.width) * 4;
+      o.goalPitch = THREE.MathUtils.clamp(o.goalPitch + ((e.clientY - drag.y) / size.height) * 2.2, -0.5, 0.9);
+      drag = { x: e.clientX, y: e.clientY };
+    };
+    const up = () => {
+      drag = null;
+      el.style.cursor = "grab";
+    };
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      o.goalZoom = THREE.MathUtils.clamp(o.goalZoom * (1 + Math.sign(e.deltaY) * 0.08), 0.45, 1.6);
+    };
+    el.addEventListener("pointerdown", down);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => {
+      el.removeEventListener("pointerdown", down);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      el.removeEventListener("wheel", wheel);
+    };
+  }, [inspect, scroll, size.width, size.height]);
+
+  useEffect(() => {
+    const el = scroll.el;
+    const sync = () => {
+      const max = el.scrollHeight - el.clientHeight;
+      if (max > 0) (scroll as unknown as { scroll: { current: number } }).scroll.current = el.scrollTop / max;
+    };
+    el.addEventListener("scroll", sync, { passive: true });
+    return () => el.removeEventListener("scroll", sync);
+  }, [scroll]);
+
+  useFrame((state, dt) => {
+    const f = scroll.offset * (SECTIONS.length - 1);
+    const i = Math.min(SECTIONS.length - 2, Math.floor(f));
+    const t = smooth(Math.min(1, f - i));
+    goalPos.lerpVectors(cams[i], cams[i + 1], t);
+    goalLook.lerpVectors(targets[i], targets[i + 1], t);
+    const time = state.clock.elapsedTime;
+    const k = 1 - Math.exp(-dt * 3.2);
+    const o = orbit.current;
+    const ko = 1 - Math.exp(-dt * 6);
+    o.yaw += (o.goalYaw - o.yaw) * ko;
+    o.pitch += (o.goalPitch - o.pitch) * ko;
+    o.zoom += (o.goalZoom - o.zoom) * ko;
+    offset.subVectors(goalPos, goalLook);
+    sph.setFromVector3(offset);
+    sph.theta += o.yaw;
+    sph.phi = THREE.MathUtils.clamp(sph.phi - o.pitch, 0.15, 1.5);
+    sph.radius *= o.zoom * (inspect ? 0.9 : 1);
+    goalPos.copy(goalLook).add(offset.setFromSpherical(sph));
+    if (!inspect) {
+      goalPos.x += Math.sin(time * 0.18) * 0.18 + pointer.x * 0.35;
+      goalPos.y += Math.sin(time * 0.23) * 0.08 + pointer.y * 0.2;
+    }
+    camera.position.lerp(goalPos, k);
+    look.current.lerp(goalLook, k);
+    camera.lookAt(look.current);
+
+    const wantShift = inspect || size.width < 760 ? 0 : THREE.MathUtils.lerp(shifts[i], shifts[i + 1], t);
+    shift.current += (wantShift - shift.current) * k;
+    const cam = camera as THREE.PerspectiveCamera;
+    cam.setViewOffset(size.width, size.height, shift.current * size.width, 0, size.width, size.height);
+    const nearest = Math.round(f);
+    if (nearest !== last.current) {
+      last.current = nearest;
+      onSection(nearest);
+    }
+  });
+  return null;
+}
+
+function Islet({ position, radius, rim = "#7c5cff" }: { position: [number, number]; radius: number; rim?: string }) {
+  const geo = useMemo(() => {
+    const g = new THREE.CylinderGeometry(radius, radius * 0.55, 1.6, 48, 3);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i), y = p.getY(i);
+      const a = Math.atan2(z, x);
+      const wob = 1 + 0.06 * Math.sin(a * 5 + radius) + 0.04 * Math.sin(a * 11);
+      p.setX(i, x * wob);
+      p.setZ(i, z * wob);
+      if (y < 0) p.setY(i, y - Math.abs(Math.sin(a * 3)) * 0.4);
+    }
+    g.computeVertexNormals();
+    return g;
+  }, [radius]);
+  return (
+    <group position={[position[0], TOP - 0.8, position[1]]}>
+      <mesh geometry={geo} castShadow receiveShadow>
+        <meshStandardMaterial color="#1b1238" roughness={0.9} metalness={0.1} />
+      </mesh>
+      <mesh position={[0, 0.81, 0]} rotation-x={-Math.PI / 2}>
+        <circleGeometry args={[radius * 0.98, 48]} />
+        <meshStandardMaterial color="#2a1d52" roughness={0.8} />
+      </mesh>
+      <mesh position={[0, 0.8, 0]} rotation-x={Math.PI / 2}>
+        <torusGeometry args={[radius * 1.0, 0.035, 8, 96]} />
+        <meshStandardMaterial color={rim} emissive={rim} emissiveIntensity={2.2} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
+function Path({ from, to, color = "#a78bfa" }: { from: Vec3; to: Vec3; color?: string }) {
+  const geo = useMemo(() => {
+    const a = v(from), b = v(to);
+    const mid = a.clone().lerp(b, 0.5);
+    mid.y += 0.05;
+    mid.x += (b.z - a.z) * 0.12;
+    mid.z -= (b.x - a.x) * 0.12;
+    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3([a, mid, b]), 48, 0.03, 6, false);
+  }, [from, to]);
+  const mat = useRef<THREE.MeshStandardMaterial>(null);
+  useFrame(({ clock }) => {
+    if (mat.current) mat.current.emissiveIntensity = 1.4 + Math.sin(clock.elapsedTime * 2) * 0.6;
+  });
+  return (
+    <mesh geometry={geo}>
+      <meshStandardMaterial ref={mat} color={color} emissive={color} emissiveIntensity={1.6} toneMapped={false} />
+    </mesh>
+  );
+}
+
+const LIFT_COLOR: Record<EscalatorDirection, string> = { up: "#4ade80", down: "#fb923c" };
+
+const HORIZON = "#130a30";
+const ZENITH = "#040209";
+
+function SkyDome() {
+  const material = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+        uniforms: {
+          horizon: { value: new THREE.Color(HORIZON) },
+          zenith: { value: new THREE.Color(ZENITH) },
+        },
+        vertexShader: `
+          varying vec3 vDir;
+          void main() {
+            vDir = normalize(position);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }`,
+        fragmentShader: `
+          uniform vec3 horizon;
+          uniform vec3 zenith;
+          varying vec3 vDir;
+          void main() {
+            float h = clamp(vDir.y, 0.0, 1.0);
+            float t = pow(smoothstep(0.0, 0.6, h), 0.7);
+            gl_FragColor = vec4(mix(horizon, zenith, t), 1.0);
+            #include <colorspace_fragment>
+          }`,
+      }),
+    [],
+  );
+  return (
+    <mesh material={material} renderOrder={-10}>
+      <sphereGeometry args={[150, 48, 24]} />
+    </mesh>
+  );
+}
+
+const RIDER_SLOTS = 2;
+
+function Riders({ path, items }: { path: EscalatorPath; items: LiftItem[] }) {
+  const groups = useRef<(THREE.Group | null)[]>([]);
+  const chips = useRef<(HTMLAnchorElement | null)[]>([]);
+  const shown = useRef<number[]>([]);
+  const a = useMemo(() => new THREE.Vector3(), []);
+  const b = useMemo(() => new THREE.Vector3(), []);
+  const n = path.stepCount;
+  const spacing = n / RIDER_SLOTS;
+
+  useFrame(() => {
+    a.set(...path.from);
+    b.set(...path.to);
+    for (let j = 0; j < RIDER_SLOTS; j++) {
+      const g = groups.current[j];
+      const chip = chips.current[j];
+      if (!g || !chip) continue;
+      const raw = j * spacing + path.phase.current;
+      const o = raw - Math.floor(raw / n) * n;
+      const cycle = Math.floor(raw / n);
+      g.position.lerpVectors(a, b, o / (n - 1));
+      g.position.y += 0.02;
+      const index = (((cycle * RIDER_SLOTS + j) % items.length) + items.length) % items.length;
+      if (shown.current[j] !== index) {
+        shown.current[j] = index;
+        const item = items[index];
+        chip.textContent = item.title;
+        if (item.href) chip.href = item.href;
+        else chip.removeAttribute("href");
+      }
+      chip.style.opacity = String(Math.max(0, Math.min(1, o / 1.5, (n - 2.2 - o) / 1.5)));
+    }
+  });
+
+  return (
+    <>
+      {Array.from({ length: RIDER_SLOTS }, (_, j) => (
+        <group key={j} ref={(g) => { groups.current[j] = g; }}>
+          <Html center distanceFactor={3.4} zIndexRange={[20, 10]}>
+            <a
+              ref={(d) => { chips.current[j] = d; }}
+              className="rider"
+              target="_blank"
+              rel="noreferrer"
+              style={{ "--rider": LIFT_COLOR[path.direction], opacity: 0 } as CSSProperties}
+            />
+          </Html>
+        </group>
+      ))}
+    </>
+  );
+}
+
+function useWaterMaps() {
+  return useMemo(() => {
+    const N = 256;
+    const waves = [
+      [3, 1, 0.5, 0.0], [1, 4, 0.36, 1.3], [5, -2, 0.26, 2.1], [-3, 6, 0.18, 0.7],
+      [6, 3, 0.12, 4.0], [2, -7, 0.08, 5.2],
+    ];
+    const h = new Float32Array(N * N);
+    let min = Infinity, max = -Infinity;
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        let s = 0;
+        for (const [fx, fy, amp, ph] of waves) s += amp * Math.sin((2 * Math.PI * (fx * x + fy * y)) / N + ph);
+        h[y * N + x] = s;
+        if (s < min) min = s;
+        if (s > max) max = s;
+      }
+    }
+    const normal = new Uint8Array(N * N * 4);
+    const height = new Uint8Array(N * N * 4);
+    const at = (x: number, y: number) => h[((y + N) % N) * N + ((x + N) % N)];
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const dx = (at(x + 1, y) - at(x - 1, y)) * 6;
+        const dy = (at(x, y + 1) - at(x, y - 1)) * 6;
+        const len = Math.hypot(dx, dy, 1);
+        const i = (y * N + x) * 4;
+        normal[i] = ((-dx / len) * 0.5 + 0.5) * 255;
+        normal[i + 1] = ((-dy / len) * 0.5 + 0.5) * 255;
+        normal[i + 2] = ((1 / len) * 0.5 + 0.5) * 255;
+        normal[i + 3] = 255;
+        const g = ((h[y * N + x] - min) / (max - min)) * 255;
+        height[i] = height[i + 1] = height[i + 2] = g;
+        height[i + 3] = 255;
+      }
+    }
+    const make = (data: Uint8Array) => {
+      const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(22, 22);
+      t.magFilter = THREE.LinearFilter;
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.generateMipmaps = true;
+      t.needsUpdate = true;
+      return t;
+    };
+    return { normalMap: make(normal), heightMap: make(height) };
+  }, []);
+}
+
+function Ocean() {
+  const { normalMap, heightMap } = useWaterMaps();
+  useFrame((_, dt) => {
+    normalMap.offset.x += dt * 0.012;
+    normalMap.offset.y += dt * 0.007;
+    heightMap.offset.x -= dt * 0.009;
+    heightMap.offset.y += dt * 0.011;
+  });
+  return (
+    <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]}>
+      <planeGeometry args={[220, 220]} />
+      <MeshReflectorMaterial
+        blur={[300, 90]}
+        resolution={1024}
+        mixBlur={0.8}
+        mixStrength={7}
+        mixContrast={1.2}
+        roughness={0.34}
+        depthScale={1.1}
+        minDepthThreshold={0.4}
+        maxDepthThreshold={1.4}
+        color="#150d3a"
+        metalness={0.7}
+        mirror={1}
+        normalMap={normalMap}
+        normalScale={new THREE.Vector2(0.28, 0.28)}
+        distortionMap={heightMap}
+        distortion={0.35}
+      />
+    </mesh>
+  );
+}
+
+function ShoreRipples({ at, radius, color }: { at: [number, number]; radius: number; color: string }) {
+  const rings = useRef<(THREE.Mesh | null)[]>([]);
+  const offset = useMemo(() => Math.random(), []);
+  useFrame(({ clock }) => {
+    rings.current.forEach((m, i) => {
+      if (!m) return;
+      const t = (clock.elapsedTime * 0.16 + offset + i / 3) % 1;
+      const s = 1 + t * 0.7;
+      m.scale.set(s, s, 1);
+      (m.material as THREE.MeshBasicMaterial).opacity = Math.sin(t * Math.PI) * 0.42 * (1 - t);
+    });
+  });
+  return (
+    <group position={[at[0], 0.02, at[1]]} rotation-x={-Math.PI / 2}>
+      {[0, 1, 2].map((i) => (
+        <mesh key={i} ref={(m) => { rings.current[i] = m; }}>
+          <ringGeometry args={[radius * 1.06, radius * 1.1, 96]} />
+          <meshBasicMaterial color={color} transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function Place({ id, label, active, children, at }: { id: string; label: string; active: boolean; children: ReactNode; at: Vec3 }) {
+  const [hover, setHover] = useState(false);
+  return (
+    <group
+      onClick={(e) => { e.stopPropagation(); goToSection(id); }}
+      onPointerOver={(e) => { e.stopPropagation(); setHover(true); document.body.style.cursor = "pointer"; }}
+      onPointerOut={() => { setHover(false); document.body.style.cursor = ""; }}
+    >
+      {children}
+      {(hover || active) && (
+        <Html position={at} center distanceFactor={10} zIndexRange={[10, 0]}>
+          <div className={`place-label${active ? " is-active" : ""}`}>{label}</div>
+        </Html>
+      )}
+    </group>
+  );
+}
+
+const ISLETS: { at: [number, number]; radius: number; rim: string }[] = [
+  { at: [-5.2, 1], radius: 2.1, rim: "#38bdf8" },
+  { at: [0, -4.5], radius: 2.6, rim: "#a78bfa" },
+  { at: [5.4, 0.4], radius: 2.3, rim: "#4ade80" },
+  { at: [1.2, 4.6], radius: 2.7, rim: "#f472b6" },
+];
+
+const LIFT = SECTIONS.find((s) => s.lift)?.lift;
+
+interface WorldProps {
+  onSection: (i: number) => void;
+  active: string;
+  lift: EscalatorDirection;
+  onLift: (d: EscalatorDirection) => void;
+  inspect: boolean;
+}
+
+export default function World({ onSection, active, lift, onLift, inspect }: WorldProps) {
+  return (
+    <>
+      <color attach="background" args={[ZENITH]} />
+      <fog attach="fog" args={[HORIZON, 16, 62]} />
+      <SkyDome />
+      <ambientLight intensity={0.35} />
+      <hemisphereLight args={["#8f7cff", "#0b0620", 0.55]} />
+      <directionalLight position={[-12, 18, 8]} intensity={0.9} color="#cdbbff" />
+      <pointLight position={[0, 6, 4]} intensity={18} distance={30} color="#ff9ad5" />
+      <pointLight position={[-4, 3.5, -16]} intensity={30} distance={45} decay={1.6} color="#9fd8ff" />
+      <pointLight position={[12, 2.5, -8]} intensity={30} distance={30} decay={1.6} color="#c4a5ff" />
+
+      <Stars radius={90} depth={40} count={5000} factor={4} saturation={0.6} fade speed={0.6} />
+      <Sparkles count={140} scale={[26, 5, 26]} position={[0, 2.5, 0]} size={2.4} speed={0.35} color="#d8c4ff" />
+
+      <Saturn position={[-13, 2.2, -24]} scale={5.5} />
+      <PurplePlanet position={[14, 3, -20]} scale={3} rotationSpeed={0.05} />
+
+      <Ocean />
+      <Sparkles count={90} scale={[34, 0.25, 34]} position={[0, 0.08, 0]} size={1.6} speed={0.25} opacity={0.7} color="#bfe9ff" />
+
+      {ISLETS.map((it) => (
+        <group key={it.rim}>
+          <Islet position={it.at} radius={it.radius} rim={it.rim} />
+          <ShoreRipples at={it.at} radius={it.radius} color={it.rim} />
+        </group>
+      ))}
+
+      <Path from={[-3.4, 0.04, 0.2]} to={[-1.6, 0.04, -3.2]} color="#7dd3fc" />
+      <Path from={[1.9, 0.04, -3.1]} to={[4.2, 0.04, -1.4]} color="#86efac" />
+      <Path from={[4.6, 0.04, 2.4]} to={[3.2, 0.04, 3.6]} color="#f9a8d4" />
+      <Path from={[-0.9, 0.04, 3.4]} to={[-3.9, 0.04, 2.4]} color="#c4b5fd" />
+
+      <Place id="about" label="Маяк · обо мне" active={active === "about"} at={[-5.2, 4.4, 1]}>
+        <Lighthouse position={[-5.2, TOP + 1.25, 1]} />
+      </Place>
+      <Place id="projects" label="Обсерватория · проекты" active={active === "projects"} at={[0, 5.2, -4.5]}>
+        <Observatory position={[0, TOP + 1.1, -4.5]} />
+      </Place>
+      <Place id="now" label="Станция · в работе" active={active === "now"} at={[5.4, 3.2, 0.4]}>
+        <RegretRecyclingStation
+          position={[5.4, TOP + 0.6, 0.4]}
+          direction={lift}
+          onEscalatorChange={onLift}
+          renderRiders={(path) => active === "now" && LIFT && <Riders path={path} items={LIFT[path.direction].items} />}
+        />
+      </Place>
+      <Place id="contact" label="Остров спокойствия · связь" active={active === "contact"} at={[1.2, 3, 4.6]}>
+        <CalmPowerStation position={[1.2, TOP + 0.75, 4.6]} />
+      </Place>
+
+      <CameraRig onSection={onSection} inspect={inspect} />
+
+      <EffectComposer multisampling={0}>
+        <Bloom mipmapBlur intensity={1.15} luminanceThreshold={0.55} luminanceSmoothing={0.25} radius={0.75} />
+        <Vignette offset={0.22} darkness={0.78} />
+      </EffectComposer>
+    </>
+  );
+}

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ProText — Mashter</title>
+    <meta name="description" content="ProText: офлайн-редактор с построчными метаданными, контекстами, таблицами, своими форматами и Яндекс.Диском." />
+    <link rel="icon" href="../img/mt-saturn-gold.png" />
+    <link rel="alternate" type="application/json" href="../ai.json" title="Портфолио для ИИ-ассистентов" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="../css/style.css" />
+  </head>
+  <body data-base="../">
+    <header class="site-header">
+      <div class="wrap nav">
+        <a class="brand" href="../index.html"><img src="../img/mt-saturn-gold.png" alt="" />Mashter</a>
+        <button class="nav-toggle" type="button" data-nav-toggle aria-expanded="false">Меню</button>
+        <nav class="nav-links" data-nav-links>
+          <a href="../index.html">Главная</a>
+          <a href="../projects.html" aria-current="page">Проекты</a>
+          <a href="../about.html">Обо мне</a>
+          <a href="../contact.html">Связь</a>
+          <span class="tools">
+            <button class="tool" type="button" data-layer-toggle aria-pressed="false" title="Кто что делал в каждом проекте и история каждого абзаца">Авторство</button>
+            <button class="tool" type="button" data-sound-toggle aria-pressed="false" title="Звуки из студии Up&amp;Down">Звук</button>
+          </span>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="page-hero">
+        <p class="kicker">Проект · открытый код</p>
+        <h1><span class="planet-badge planet-badge--ice" aria-hidden="true"></span>ProText</h1>
+        
+        <p class="lead" data-born="2026-12-22" data-edited="2026-12-22" data-edits="0">Офлайн-редактор в браузере для человека, которому тесно в Блокноте и тяжело в IDE. В одном окне — заметки, текст, код, таблицы, картинки и просмотр чужих файлов. Данные лежат на компьютере пользователя. Облако — по желанию, через Яндекс.Диск.</p>
+        <div class="actions"><a class="btn btn-primary" href="https://github.com/Mateteriya/ProTextTest" target="_blank" rel="noreferrer">Открыть репозиторий</a></div>
+      </section>
+
+      <section class="section case">
+        <div>
+          <h2 data-born="2026-12-22" data-edited="2026-12-22" data-edits="0">Главная особенность</h2>
+<p data-born="2026-12-22" data-edited="2026-12-22" data-edits="0">У каждой строки текста мгновенно фиксируются метаданные: время создания, время последней правки и счётчик изменений. Включите «Слой авторства» вверху страницы — у этого портфолио та же механика: у каждого абзаца видно, когда он написан и сколько раз правился.</p>
+<h2 data-born="2026-12-22" data-edited="2026-12-22" data-edits="0">Что умеет редактор</h2>
+<ul data-born="2026-12-22" data-edited="2026-12-22" data-edits="0"><li>Контексты, папки и заметки в IndexedDB: свои «миры» записей, иконки, перенос, экспорт JSON.</li><li>CodeMirror с подсветкой более 35 языков, двоичным и hex-видом.</li><li>Свой поиск вместо браузерного: регистр, целое слово, регулярные выражения, переходы по F3.</li><li>Смена раскладки EN↔RU по выделенному тексту, в духе Punto Switcher.</li><li>Свои форматы: <code>.prtx</code> (документ в zip), <code>.prtt</code> (таблица), <code>.prti</code> (картинка-виджет прямо внутри заметки).</li><li>Таблицы: объединение ячеек, пять режимов длинного текста, экспорт Excel / CSV / JSON.</li><li>Документы: заголовки, списки, формулы KaTeX, экспорт PDF.</li><li>Редактор картинок на Fabric.js: кисть, фигуры, текст, заливка, слои, фильтры, обрезка.</li><li>Свой парсер Word: текст, таблицы, картинки, колонтитулы. Плюс просмотр Excel, PDF, CSV, JSON, XML, YAML и ZIP.</li><li>Fastpass — панель сниппетов, которую можно перетаскивать и растягивать.</li><li>Три режима сохранения, история заметки, плановые бэкапы: дневные, недельные, месячные.</li><li>Четыре темы, режимы контраста, уменьшение анимаций, мобильная вёрстка.</li><li>Яндекс.Диск: OAuth, очередь синхронизации с интервалом и повторами.</li></ul>
+<h2 data-born="2026-12-22" data-edited="2026-12-22" data-edits="0">Инженерная часть</h2>
+<ul data-born="2026-12-22" data-edited="2026-12-22" data-edits="0"><li>Без фреймворка и сборки: модули подключаются напрямую, ключевые библиотеки лежат локально, поэтому главное окно работает офлайн.</li><li>База на Dexie: схема восьмой версии, 11 таблиц — заметки, история, бэкапы, метаданные строк, состояние редактора.</li><li>Путь от первого прототипа (июль 2025, один скрипт и <code>localStorage</code>) до приложения с IndexedDB и облаком.</li></ul>
+<div class="note" data-born="2026-12-22" data-edited="2026-12-22" data-edits="0"><p>Дальше: полностью офлайновые таблицы и картинки, экспорт в DOCX, перевод интерфейса, шифрование облака, разделение кода на модули и автоматические тесты.</p></div>
+          <div class="facts">
+            <div class="fact"><span>Пульс</span><span class="pulse-line"><svg class="spark" viewBox="0 0 84 20" aria-hidden="true"><rect x="0" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="7" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="14" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="21" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="28" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="35" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="42" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="49" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="56" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="63" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="70" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="77" y="2" width="5" height="18" rx="1.5"/></svg><span>последняя правка 17 дек. 2026</span></span></div>
+            <div class="fact"><span>Стек</span>HTML, CSS, JavaScript, CodeMirror, Dexie / IndexedDB, SheetJS, Fabric.js</div>
+            <div class="fact"><span>Объём продукта</span>Около 46 тыс. строк в главных модулях: события, интерфейс, редактор и оболочка</div>
+            <div class="fact"><span>Статус</span>Рабочий офлайн-продукт. Кадры сняты с локальной сборки. Десктоп на Tauri — в планах</div>
+          </div>
+          <div class="authorship" data-layer-only>
+            <span class="authorship-title">Кто что делал</span>
+            <ul><li class="who who--me"><b>Замысел и набор функций</b>я</li><li class="who who--mix"><b>Интерфейс</b>я + ИИ</li><li class="who who--ai"><b>Код</b>ИИ, под моим руководством</li><li class="who who--me"><b>Тестирование</b>я</li></ul>
+          </div>
+        </div>
+        <div class="gallery">
+          <img src="../img/protext-notes.jpg" alt="Заметки и текстовый редактор ProText" loading="lazy" />
+          <img src="../img/protext-table.jpg" alt="Табличный редактор ProText" loading="lazy" />
+        </div>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="wrap footer-row">
+        <span class="footer-brand"><img class="footer-saturn" data-secret src="../img/mt-saturn-gold.png" alt="" />Mashter · ProText</span>
+        <span class="footer-links">
+          <a href="../projects/cosmos.html">Следующий: Cosmos of Hopes</a>
+          <a href="../resume.html">Резюме</a>
+          <a href="../llms.txt" title="Текстовая версия для ИИ-ассистентов">Для ИИ</a>
+        </span>
+      </div>
+    </footer>
+    
+    <script src="../js/sound.js"></script>
+    <script src="../js/main.js"></script>
+    
+  </body>
+</html>

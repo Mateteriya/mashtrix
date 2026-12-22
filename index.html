@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mashter — мастерская</title>
+    <meta name="description" content="Mashter: техподдержка ITSM днём, свои продукты про игру и желания — в остальное время." />
+    <link rel="icon" href="img/mt-saturn-gold.png" />
+    <link rel="alternate" type="application/json" href="ai.json" title="Портфолио для ИИ-ассистентов" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body data-base="">
+    <header class="site-header">
+      <div class="wrap nav">
+        <a class="brand" href="index.html"><img src="img/mt-saturn-gold.png" alt="" />Mashter</a>
+        <button class="nav-toggle" type="button" data-nav-toggle aria-expanded="false">Меню</button>
+        <nav class="nav-links" data-nav-links>
+          <a href="index.html" aria-current="page">Главная</a>
+          <a href="projects.html">Проекты</a>
+          <a href="about.html">Обо мне</a>
+          <a href="contact.html">Связь</a>
+          <span class="tools">
+            <button class="tool" type="button" data-layer-toggle aria-pressed="false" title="Кто что делал в каждом проекте и история каждого абзаца">Авторство</button>
+            <button class="tool" type="button" data-sound-toggle aria-pressed="false" title="Звуки из студии Up&amp;Down">Звук</button>
+          </span>
+        </nav>
+      </div>
+    </header>
+    <main>
+      <section class="wrap hero">
+        <div>
+          <p class="kicker">Мастерская · игра и желания</p>
+          <h1>Придумываю тёплые вещи и довожу их до работающей ссылки.</h1>
+          <p class="lead">Днём — техподдержка ServiceDesk Plus: заявки, интеграции, лицензии, работа с вендором. В остальное время — свои продукты: карточная игра, редактор мультиков, сервис желаний. Веду их от замысла до запуска, код пишу с ИИ-ассистентами.</p>
+          <div class="actions"><a class="btn btn-primary" href="projects.html">Смотреть проекты</a>
+<a class="btn btn-ghost" href="about.html">Обо мне</a>
+<a class="btn btn-ghost" href="https://up2down.ru" target="_blank" rel="noreferrer">Сыграть в Up&amp;Down</a></div>
+        </div>
+        <figure class="observatory">
+          <div class="lens">
+            <canvas data-observatory role="img" aria-label="Обсерватория: проекты в виде планет на орбитах"></canvas>
+          </div>
+          <figcaption>Каждая планета — проект. Чем больше работы за последний месяц, тем быстрее орбита. Наведите, чтобы узнать, нажмите, чтобы открыть.</figcaption>
+          <ul class="sr-only"><li><a href="projects/up-down.html">Up&amp;Down</a></li><li><a href="projects/mult-terra.html">Mult-terra</a></li><li><a href="projects/wantom.html">wantom.</a></li><li><a href="projects/protext.html">ProText</a></li><li><a href="projects/cosmos.html">Cosmos of Hopes</a></li></ul>
+        </figure>
+      </section>
+      <section class="wrap section dilemmas" data-dilemmas>
+        <div class="section-head">
+          <div>
+            <p class="kicker">Мечтастер</p>
+            <h2>Подобрать под вас</h2>
+            <p class="muted">Три вопроса — и проекты разложатся в нужном порядке.</p>
+          </div>
+          <button class="tool tool--light" type="button" data-dilemma-reset hidden>Сбросить</button>
+        </div>
+        <div class="dilemma-row">
+          <fieldset class="dilemma" data-question="who">
+            <legend>Вы ищете…</legend>
+            <button type="button" class="dilemma-option" data-tags='{&quot;team&quot;:2,&quot;itsm&quot;:1}'>человека в команду</button>
+            <button type="button" class="dilemma-option" data-tags='{&quot;project&quot;:2,&quot;tool&quot;:1}'>исполнителя на задачу</button>
+          </fieldset>
+          <fieldset class="dilemma" data-question="kind">
+            <legend>Вам ближе…</legend>
+            <button type="button" class="dilemma-option" data-tags='{&quot;game&quot;:2,&quot;art&quot;:2,&quot;sound&quot;:1}'>игры и творчество</button>
+            <button type="button" class="dilemma-option" data-tags='{&quot;tool&quot;:2,&quot;wish&quot;:1,&quot;itsm&quot;:1}'>инструменты и сервисы</button>
+          </fieldset>
+          <fieldset class="dilemma" data-question="look">
+            <legend>Хочется сначала увидеть…</legend>
+            <button type="button" class="dilemma-option" data-tags='{&quot;live&quot;:2,&quot;players&quot;:2}'>живой продукт</button>
+            <button type="button" class="dilemma-option" data-tags='{&quot;engineering&quot;:2,&quot;code&quot;:1}'>как устроено внутри</button>
+          </fieldset>
+        </div>
+        <p class="note dilemma-advice" data-advice hidden></p>
+        <div class="grid-3 project-grid" data-project-grid>
+          <article class="card" data-project="up-down" data-tags="game,live,players,sound,team,engineering" data-order="1">
+            <img src="img/updown-menu.jpg" alt="Главное меню Up&amp;Down" loading="lazy" />
+            <div class="card-body">
+              <div class="meta"><span class="chip">Живой сайт</span><span class="chip">Есть постоянные игроки</span></div>
+              <h3><span class="live-dot" title="Сайт сейчас открывается"></span>Up&amp;Down</h3>
+              <p class="muted">Карточная игра с авторскими правилами, кабинет, редактор аватарок и спрятанная музыкальная студия.</p>
+              <p class="pulse-line"><svg class="spark" viewBox="0 0 84 20" aria-hidden="true"><rect x="0" y="16.25" width="5" height="3.75" rx="1.5"/><rect x="7" y="7.25" width="5" height="12.75" rx="1.5"/><rect x="14" y="14" width="5" height="6" rx="1.5"/><rect x="21" y="2" width="5" height="18" rx="1.5"/><rect x="28" y="14" width="5" height="6" rx="1.5"/><rect x="35" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="42" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="49" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="56" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="63" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="70" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="77" y="17" width="5" height="3" rx="1.5"/></svg><span>4 коммита за месяц · последний 22 дек. 2026</span></p>
+              <div class="authorship" data-layer-only>
+            <span class="authorship-title">Кто что делал</span>
+            <ul><li class="who who--me"><b>Правила и сценарии</b>я</li><li class="who who--mix"><b>Интерфейс</b>я + ИИ</li><li class="who who--me"><b>Звуки и музыка</b>я</li><li class="who who--ai"><b>Код</b>ИИ, под моим руководством</li><li class="who who--me"><b>Тестирование и запуск</b>я</li></ul>
+          </div>
+              <a class="more" href="projects/up-down.html">Разбор проекта</a>
+            </div>
+          </article>
+          <article class="card" data-project="mult-terra" data-tags="art,game,engineering,code,project,tool" data-order="2">
+            <img src="img/multterra-cover.jpg" alt="Неоновые сатурны, НЛО и лис-космонавт над планетой — сцена из редактора Mult-terra" loading="lazy" />
+            <div class="card-body">
+              <div class="meta"><span class="chip">Открытый код</span><span class="chip">Анимация</span></div>
+              <h3>Mult-terra</h3>
+              <p class="muted">Редактор мультиков в браузере: слои, фигуры, умная заливка, текст по кривой, озвучка, экспорт GIF и видео.</p>
+              <p class="pulse-line"><svg class="spark" viewBox="0 0 84 20" aria-hidden="true"><rect x="0" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="7" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="14" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="21" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="28" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="35" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="42" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="49" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="56" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="63" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="70" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="77" y="2" width="5" height="18" rx="1.5"/></svg><span>последняя правка 19 дек. 2026</span></p>
+              <div class="authorship" data-layer-only>
+            <span class="authorship-title">Кто что делал</span>
+            <ul><li class="who who--me"><b>Замысел</b>я</li><li class="who who--mix"><b>Инструменты и темы</b>я + ИИ</li><li class="who who--ai"><b>Код</b>ИИ, под моим руководством</li><li class="who who--me"><b>Тестирование</b>я</li></ul>
+          </div>
+              <a class="more" href="projects/mult-terra.html">Разбор проекта</a>
+            </div>
+          </article>
+          <article class="card" data-project="wantom" data-tags="wish,tool,project,team" data-order="3">
+            <img src="img/wantom-ideas.jpg" alt="Экран выбора идей в wantom" loading="lazy" />
+            <div class="card-body">
+              <div class="meta"><span class="chip">В разработке</span><span class="chip">Веб и Telegram</span></div>
+              <h3>wantom.</h3>
+              <p class="muted">Бережные списки желаний и Мечтастер — когда спрашивают «что подарить», а идей нет.</p>
+              <p class="pulse-line"><svg class="spark" viewBox="0 0 84 20" aria-hidden="true"><rect x="0" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="7" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="14" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="21" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="28" y="2" width="5" height="18" rx="1.5"/><rect x="35" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="42" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="49" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="56" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="63" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="70" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="77" y="2" width="5" height="18" rx="1.5"/></svg><span>1 коммит за месяц · последний 22 дек. 2026</span></p>
+              <div class="authorship" data-layer-only>
+            <span class="authorship-title">Кто что делал</span>
+            <ul><li class="who who--me"><b>Замысел</b>я</li><li class="who who--me"><b>Сценарии Мечтастера</b>я</li><li class="who who--mix"><b>Интерфейс</b>я + ИИ</li><li class="who who--ai"><b>Код</b>ИИ, под моим руководством</li><li class="who who--me"><b>Тестирование</b>я</li></ul>
+          </div>
+              <a class="more" href="projects/wantom.html">Разбор проекта</a>
+            </div>
+          </article>
+          <article class="card" data-project="protext" data-tags="tool,engineering,code,project" data-order="4">
+            <img src="img/protext-cover.jpg" alt="Редактор заметок ProText" loading="lazy" />
+            <div class="card-body">
+              <div class="meta"><span class="chip">Открытый код</span><span class="chip">Офлайн</span></div>
+              <h3>ProText</h3>
+              <p class="muted">Офлайн-редактор, где у каждой строки есть своя история: заметки, код, таблицы, картинки.</p>
+              <p class="pulse-line"><svg class="spark" viewBox="0 0 84 20" aria-hidden="true"><rect x="0" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="7" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="14" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="21" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="28" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="35" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="42" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="49" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="56" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="63" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="70" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="77" y="2" width="5" height="18" rx="1.5"/></svg><span>последняя правка 17 дек. 2026</span></p>
+              <div class="authorship" data-layer-only>
+            <span class="authorship-title">Кто что делал</span>
+            <ul><li class="who who--me"><b>Замысел и набор функций</b>я</li><li class="who who--mix"><b>Интерфейс</b>я + ИИ</li><li class="who who--ai"><b>Код</b>ИИ, под моим руководством</li><li class="who who--me"><b>Тестирование</b>я</li></ul>
+          </div>
+              <a class="more" href="projects/protext.html">Разбор проекта</a>
+            </div>
+          </article>
+          <article class="card" data-project="cosmos" data-tags="wish,live,game,art" data-order="5">
+            <img src="img/cosmos-home.jpg" alt="Cosmos of Hopes" loading="lazy" />
+            <div class="card-body">
+              <div class="meta"><span class="chip">Сезонный сайт</span><span class="chip">Обновляю к 2027</span></div>
+              <h3>Cosmos of Hopes</h3>
+              <p class="muted">Шары желаний на общей ёлке и комнаты, чтобы встретить Новый год вместе.</p>
+              <p class="pulse-line"><svg class="spark" viewBox="0 0 84 20" aria-hidden="true"><rect x="0" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="7" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="14" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="21" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="28" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="35" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="42" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="49" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="56" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="63" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="70" y="18.5" width="5" height="1.5" rx="1.5" class="idle"/><rect x="77" y="2" width="5" height="18" rx="1.5"/></svg><span>1 коммит за месяц · последний 22 дек. 2026</span></p>
+              <div class="authorship" data-layer-only>
+            <span class="authorship-title">Кто что делал</span>
+            <ul><li class="who who--me"><b>Замысел и сценарий</b>я</li><li class="who who--mix"><b>Интерфейс</b>я + ИИ</li><li class="who who--ai"><b>Код</b>ИИ, под моим руководством</li><li class="who who--me"><b>Тестирование и публикация</b>я</li></ul>
+          </div>
+              <a class="more" href="projects/cosmos.html">Разбор проекта</a>
+            </div>
+          </article>
+        </div>
+      </section>
+      <section class="wrap section">
+        <h2 data-born="2026-12-22" data-edited="2026-12-22" data-edits="0">От замысла до запуска</h2>
+<div class="skills" data-born="2026-12-22" data-edited="2026-12-22" data-edits="0"><div class="skill"><strong>Замысел и правила</strong>Придумываю продукт, его правила и путь человека по экранам.</div><div class="skill"><strong>Вид и ощущение</strong>Интерфейс, анимации, звук, мелочи, из которых складывается атмосфера.</div><div class="skill"><strong>Код с ИИ-ассистентами</strong>Ставлю задачу, проверяю результат и довожу до рабочего состояния.</div><div class="skill"><strong>Проверка и запуск</strong>Тестирую на телефоне и компьютере, ищу ошибки, выкладываю на свой адрес.</div></div>
+<div class="note" data-born="2026-12-22" data-edited="2026-12-22" data-edits="0"><p>Сатурны, желания, мультики и карты — у всех моих вещей одна мысль: чтобы человеку было тепло и немного волшебно, а внутри всё работало честно.</p></div>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="wrap footer-row">
+        <span class="footer-brand"><img class="footer-saturn" data-secret src="img/mt-saturn-gold.png" alt="" />Mashter · мастерская</span>
+        <span class="footer-links">
+          <a href="mailto:mateteriya@gmail.com">mateteriya@gmail.com</a>
+          <a href="resume.html">Резюме</a>
+          <a href="llms.txt" title="Текстовая версия для ИИ-ассистентов">Для ИИ</a>
+        </span>
+      </div>
+    </footer>
+    <script>window.__PF = {"projects":[{"id":"up-down","title":"Up&Down","href":"projects/up-down.html","planet":"gold","mass":1,"activity":1,"live":true,"line":"4 коммита за месяц · последний 22 дек. 2026"},{"id":"mult-terra","title":"Mult-terra","href":"projects/mult-terra.html","planet":"lavender","mass":0.8,"activity":0.015151515151515152,"live":null,"line":"последняя правка 19 дек. 2026"},{"id":"wantom","title":"wantom.","href":"projects/wantom.html","planet":"ice","mass":0.75,"activity":0.8636363636363636,"live":null,"line":"1 коммит за месяц · последний 22 дек. 2026"},{"id":"protext","title":"ProText","href":"projects/protext.html","planet":"ice","mass":0.9,"activity":0.045454545454545456,"live":null,"line":"последняя правка 17 дек. 2026"},{"id":"cosmos","title":"Cosmos of Hopes","href":"projects/cosmos.html","planet":"lavender","mass":0.7,"activity":0.030303030303030304,"live":null,"line":"1 коммит за месяц · последний 22 дек. 2026"}],"dilemmas":[{"when":"team","text":"Начните с «Обо мне»: там основная работа, сильные стороны и что я ищу.","href":"about.html"},{"when":"project","text":"Посмотрите разборы проектов: у каждого — что сделано, стек и планы.","href":"projects.html"}]};</script>
+    <script src="js/sound.js"></script>
+    <script src="js/main.js"></script>
+    <script src="js/observatory.js"></script>
+    <script src="js/dilemmas.js"></script>
+  </body>
+</html>
