@@ -794,6 +794,13 @@ export default function RegretRecyclingStation({
                   metalness={0.2}
                   roughness={0.7}
                 />
+                <mesh position={[-stepVisualDepth / 2 + 0.004, stepVisualHeight / 2, 0]}>
+                  <boxGeometry args={[0.008, 0.006, stepVisualWidth * 0.96]} />
+                  <meshBasicMaterial
+                    color={escalatorDirection === 'up' ? [0.5, 2.4, 1.0] : [2.6, 1.0, 0.3]}
+                    toneMapped={false}
+                  />
+                </mesh>
               </mesh>
             </group>
           );

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Html, MeshReflectorMaterial, Sparkles, Stars, useScroll } from "@react-three/drei";
@@ -25,20 +25,20 @@ export function goToSection(id: string) {
   el.scrollTo({ top: (max * i) / (SECTIONS.length - 1), behavior: "smooth" });
 }
 
-const SIDE_SHIFT: Record<string, number> = { left: -0.17, right: 0.17, center: 0 };
+const SIDE_SHIFT: Record<string, [number, number]> = { left: [-0.17, 0], right: [0.17, 0], center: [0, 0.06] };
 
 function CameraRig({ onSection, inspect }: { onSection: (i: number) => void; inspect: boolean }) {
   const scroll = useScroll();
   const { camera, pointer, size } = useThree();
   const cams = useMemo(() => SECTIONS.map((s) => v(s.camera)), []);
   const targets = useMemo(() => SECTIONS.map((s) => v(s.target)), []);
-  const shifts = useMemo(() => SECTIONS.map((s) => SIDE_SHIFT[s.side] ?? 0), []);
+  const shifts = useMemo(() => SECTIONS.map((s) => SIDE_SHIFT[s.side] ?? [0, 0]), []);
   const look = useRef(v(SECTIONS[0].target));
   const goalPos = useMemo(() => new THREE.Vector3(), []);
   const goalLook = useMemo(() => new THREE.Vector3(), []);
   const offset = useMemo(() => new THREE.Vector3(), []);
   const sph = useMemo(() => new THREE.Spherical(), []);
-  const shift = useRef(0);
+  const shift = useRef({ x: 0, y: 0 });
   const orbit = useRef({ yaw: 0, pitch: 0, zoom: 1, goalYaw: 0, goalPitch: 0, goalZoom: 1 });
   const last = useRef(-1);
   scrollBridge.el = scroll.el;
@@ -124,10 +124,13 @@ function CameraRig({ onSection, inspect }: { onSection: (i: number) => void; ins
     look.current.lerp(goalLook, k);
     camera.lookAt(look.current);
 
-    const wantShift = inspect || size.width < 760 ? 0 : THREE.MathUtils.lerp(shifts[i], shifts[i + 1], t);
-    shift.current += (wantShift - shift.current) * k;
+    const free = inspect || size.width < 760;
+    const wantX = free ? 0 : THREE.MathUtils.lerp(shifts[i][0], shifts[i + 1][0], t);
+    const wantY = inspect ? 0 : THREE.MathUtils.lerp(shifts[i][1], shifts[i + 1][1], t);
+    shift.current.x += (wantX - shift.current.x) * k;
+    shift.current.y += (wantY - shift.current.y) * k;
     const cam = camera as THREE.PerspectiveCamera;
-    cam.setViewOffset(size.width, size.height, shift.current * size.width, 0, size.width, size.height);
+    cam.setViewOffset(size.width, size.height, shift.current.x * size.width, shift.current.y * size.height, size.width, size.height);
     const nearest = Math.round(f);
     if (nearest !== last.current) {
       last.current = nearest;
@@ -231,57 +234,74 @@ function SkyDome() {
   );
 }
 
-const RIDER_SLOTS = 2;
+const TICKER_H = 0.095;
+const TICKER_PX = 128;
 
-function Riders({ path, items }: { path: EscalatorPath; items: LiftItem[] }) {
-  const groups = useRef<(THREE.Group | null)[]>([]);
-  const chips = useRef<(HTMLAnchorElement | null)[]>([]);
-  const shown = useRef<number[]>([]);
-  const a = useMemo(() => new THREE.Vector3(), []);
-  const b = useMemo(() => new THREE.Vector3(), []);
-  const n = path.stepCount;
-  const spacing = n / RIDER_SLOTS;
+function useNeonText(text: string, color: string) {
+  const [texture, setTexture] = useState<THREE.CanvasTexture | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const font = `700 ${Math.round(TICKER_PX * 0.56)}px Unbounded, Manrope, sans-serif`;
+    const draw = () => {
+      if (!alive) return;
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d")!;
+      ctx.font = font;
+      const width = Math.min(8192, Math.ceil(ctx.measureText(text).width) + 40);
+      canvas.width = width;
+      canvas.height = TICKER_PX;
+      ctx.font = font;
+      ctx.textBaseline = "middle";
+      ctx.shadowColor = color;
+      ctx.fillStyle = color;
+      ctx.shadowBlur = 26;
+      ctx.fillText(text, 20, TICKER_PX / 2);
+      ctx.shadowBlur = 10;
+      ctx.fillText(text, 20, TICKER_PX / 2);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      ctx.fillText(text, 20, TICKER_PX / 2);
+      const t = new THREE.CanvasTexture(canvas);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.wrapS = THREE.RepeatWrapping;
+      t.anisotropy = 8;
+      setTexture((old) => {
+        old?.dispose();
+        return t;
+      });
+    };
+    document.fonts.load(font).then(draw, draw);
+    return () => {
+      alive = false;
+    };
+  }, [text, color]);
+  return texture;
+}
 
-  useFrame(() => {
-    a.set(...path.from);
-    b.set(...path.to);
-    for (let j = 0; j < RIDER_SLOTS; j++) {
-      const g = groups.current[j];
-      const chip = chips.current[j];
-      if (!g || !chip) continue;
-      const raw = j * spacing + path.phase.current;
-      const o = raw - Math.floor(raw / n) * n;
-      const cycle = Math.floor(raw / n);
-      g.position.lerpVectors(a, b, o / (n - 1));
-      g.position.y += 0.02;
-      const index = (((cycle * RIDER_SLOTS + j) % items.length) + items.length) % items.length;
-      if (shown.current[j] !== index) {
-        shown.current[j] = index;
-        const item = items[index];
-        chip.textContent = item.title;
-        if (item.href) chip.href = item.href;
-        else chip.removeAttribute("href");
-      }
-      chip.style.opacity = String(Math.max(0, Math.min(1, o / 1.5, (n - 2.2 - o) / 1.5)));
-    }
+function NeonTicker({ path, items }: { path: EscalatorPath; items: LiftItem[] }) {
+  const color = LIFT_COLOR[path.direction];
+  const text = useMemo(() => items.map((i) => i.title).join("   ·   ") + "   ·   ", [items]);
+  const texture = useNeonText(text, color);
+  const [fx, fy, fz] = path.from;
+  const [tx, ty] = path.to;
+  const length = Math.hypot(tx - fx, ty - fy);
+  const angle = Math.atan2(ty - fy, tx - fx);
+  const travel = (path.stepsPerSecond * length) / (path.stepCount - 1);
+
+  useFrame((_, dt) => {
+    if (!texture) return;
+    const img = texture.image as HTMLCanvasElement;
+    const worldLen = (TICKER_H * img.width) / img.height;
+    texture.repeat.x = length / worldLen;
+    texture.offset.x -= ((travel * Math.min(dt, 0.05)) / worldLen) * (path.direction === "up" ? 1 : -1);
   });
 
+  if (!texture) return null;
   return (
-    <>
-      {Array.from({ length: RIDER_SLOTS }, (_, j) => (
-        <group key={j} ref={(g) => { groups.current[j] = g; }}>
-          <Html center distanceFactor={3.4} zIndexRange={[20, 10]}>
-            <a
-              ref={(d) => { chips.current[j] = d; }}
-              className="rider"
-              target="_blank"
-              rel="noreferrer"
-              style={{ "--rider": LIFT_COLOR[path.direction], opacity: 0 } as CSSProperties}
-            />
-          </Html>
-        </group>
-      ))}
-    </>
+    <mesh position={[(fx + tx) / 2, (fy + ty) / 2 - 0.05, fz + 0.135]} rotation-z={angle} renderOrder={13}>
+      <planeGeometry args={[length, TICKER_H]} />
+      <meshBasicMaterial map={texture} transparent depthWrite={false} toneMapped={false} side={THREE.DoubleSide} color={[1.6, 1.6, 1.6]} />
+    </mesh>
   );
 }
 
@@ -443,8 +463,8 @@ export default function World({ onSection, active, lift, onLift, inspect }: Worl
       <Stars radius={90} depth={40} count={5000} factor={4} saturation={0.6} fade speed={0.6} />
       <Sparkles count={140} scale={[26, 5, 26]} position={[0, 2.5, 0]} size={2.4} speed={0.35} color="#d8c4ff" />
 
-      <Saturn position={[-13, 2.2, -24]} scale={5.5} />
-      <PurplePlanet position={[14, 3, -20]} scale={3} rotationSpeed={0.05} />
+      <Saturn position={[-13, 5, -26]} scale={5.5} />
+      <PurplePlanet position={[15, 4.2, -22]} scale={3} rotationSpeed={0.05} />
 
       <Ocean />
       <Sparkles count={90} scale={[34, 0.25, 34]} position={[0, 0.08, 0]} size={1.6} speed={0.25} opacity={0.7} color="#bfe9ff" />
@@ -472,7 +492,7 @@ export default function World({ onSection, active, lift, onLift, inspect }: Worl
           position={[5.4, TOP + 0.6, 0.4]}
           direction={lift}
           onEscalatorChange={onLift}
-          renderRiders={(path) => active === "now" && LIFT && <Riders path={path} items={LIFT[path.direction].items} />}
+          renderRiders={(path) => LIFT && <NeonTicker path={path} items={LIFT[path.direction].items} />}
         />
       </Place>
       <Place id="contact" label="Остров спокойствия · связь" active={active === "contact"} at={[1.2, 3, 4.6]}>

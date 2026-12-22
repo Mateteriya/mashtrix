@@ -164,7 +164,10 @@ export default function App() {
       </header>
       {inspect && (
         <div className="inspect-bar">
-          <span>Тяните, чтобы повернуть · колесо — ближе или дальше · здания можно трогать</span>
+          <span>
+            <b>Тяните — повернуть, колесо — ближе</b>
+            <small>Кнопки на зданиях нажимаются по-настоящему</small>
+          </span>
           <button onClick={() => setInspect(false)}>Вернуть описание</button>
         </div>
       )}

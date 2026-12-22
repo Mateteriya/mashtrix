@@ -100,8 +100,8 @@ export const SECTIONS: Section[] = [
     title: "Mashter",
     text: [INTRO, "Этот остров собран из моих собственных 3D-зданий. Прокрутите — облетим его."],
     side: "center",
-    camera: [0, 11, 20],
-    target: [0, -1.2, 0],
+    camera: [0, 9.5, 21],
+    target: [0, 0.2, 0],
   },
   {
     id: "about",
@@ -128,8 +128,8 @@ export const SECTIONS: Section[] = [
       { label: "Все репозитории", href: URLS.github },
     ],
     side: "left",
-    camera: [5.2, 5.4, 3.4],
-    target: [0, 2.3, -4.5],
+    camera: [3.1, 2.4, 3.3],
+    target: [0, 2.1, -4.5],
   },
   {
     id: "now",
