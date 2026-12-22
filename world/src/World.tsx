@@ -10,7 +10,10 @@ import CalmPowerStation from "./buildings/CalmPowerStation";
 import Saturn from "./buildings/Saturn";
 import PurplePlanet from "./buildings/PurplePlanet";
 import { SECTIONS, type LiftItem, type Vec3 } from "./sections";
-import { CalmInterior } from "./Interior";
+import { ANCHORS, CalmInterior, MOODS } from "./Interior";
+
+const MOOD_COLORS = MOODS.map((m) => m.key);
+const MOOD_NAMES = MOODS.map((m) => m.name);
 
 const TOP = 0.28;
 const v = (a: Vec3) => new THREE.Vector3(...a);
@@ -31,11 +34,26 @@ const SIDE_SHIFT: Record<string, [number, number]> = { left: [-0.17, 0], right: 
 const DOOR_FRONT = new THREE.Vector3(1.2, 1.1, 6.7);
 const ROOM_EYE = new THREE.Vector3(1.2, 1.16, 5.12);
 const ROOM_CENTER = new THREE.Vector3(1.2, 1.12, 4.6);
+const PANEL_VIEW = new THREE.Vector3(0, 0.05, 0.62);
 const ROOM_MIN = new THREE.Vector3(1.2 - 0.64, 0, 4.6 - 0.3);
 const ROOM_MAX = new THREE.Vector3(1.2 + 0.64, 0, 4.6 + 0.64);
 type Stage = "out" | "approach" | "in" | "leave";
 
-function CameraRig({ onSection, inspect, inside }: { onSection: (i: number) => void; inspect: boolean; inside: boolean }) {
+interface RigProps {
+  onSection: (i: number) => void;
+  inspect: boolean;
+  inside: boolean;
+  focus: boolean;
+  onFocusExit: () => void;
+}
+
+function CameraRig({ onSection, inspect, inside, focus, onFocusExit }: RigProps) {
+  const focusRef = useRef(focus);
+  focusRef.current = focus;
+  const exitRef = useRef(onFocusExit);
+  exitRef.current = onFocusExit;
+  const wasFocus = useRef(false);
+  const anchorPos = useMemo(() => new THREE.Vector3(), []);
   const stage = useRef<Stage>("out");
   const lookDir = useMemo(() => new THREE.Vector3(), []);
   const scroll = useScroll();
@@ -91,13 +109,19 @@ function CameraRig({ onSection, inspect, inside }: { onSection: (i: number) => v
       const [a, b] = [...pointers.values()];
       return Math.hypot(a.x - b.x, a.y - b.y);
     };
+    let dragged = 0;
     const zoomBy = (amount: number) => {
+      if (inside && focusRef.current) {
+        if (amount > 0) exitRef.current();
+        return;
+      }
       if (inside) stepWalk(-amount * 1.6, 0);
       else o.goalZoom = THREE.MathUtils.clamp(o.goalZoom * (1 + amount), 0.35, 1.8);
     };
     const down = (e: PointerEvent) => {
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 2) pinch = spread();
+      dragged = 0;
       el.style.cursor = "grabbing";
     };
     const move = (e: PointerEvent) => {
@@ -113,6 +137,11 @@ function CameraRig({ onSection, inspect, inside }: { onSection: (i: number) => v
         return;
       }
       const lookScale = Math.PI / Math.max(size.height, 400);
+      if (inside && focusRef.current) {
+        dragged += Math.abs(dx) + Math.abs(dy);
+        if (dragged > 14) exitRef.current();
+        return;
+      }
       if (inside) {
         w.goalYaw += dx * lookScale * 1.1;
         w.goalPitch = THREE.MathUtils.clamp(w.goalPitch + dy * lookScale * 1.1, -1.25, 1.45);
@@ -135,6 +164,7 @@ function CameraRig({ onSection, inspect, inside }: { onSection: (i: number) => v
       const code = e.code;
       if (["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(code)) {
         e.preventDefault();
+        if (on && focusRef.current) exitRef.current();
         if (on) keys.current.add(code);
         else keys.current.delete(code);
       }
@@ -224,12 +254,33 @@ function CameraRig({ onSection, inspect, inside }: { onSection: (i: number) => v
         goalPos.y += Math.sin(time * 0.23) * 0.08 + pointer.y * 0.2;
       }
     } else if (st === "in") {
-      goalPos.copy(w.goalPos);
-      const cp = Math.cos(w.pitch);
-      lookDir.set(-Math.sin(w.yaw) * cp, Math.sin(w.pitch), -Math.cos(w.yaw) * cp);
-      camera.position.lerp(goalPos, 1 - Math.exp(-dt * 7));
-      look.current.lerp(goalLook.copy(camera.position).add(lookDir), 1 - Math.exp(-dt * 14));
-      camera.lookAt(look.current);
+      const panel = ANCHORS.panel;
+      if (focus && panel) {
+        panel.getWorldPosition(anchorPos);
+        goalPos.copy(anchorPos).add(PANEL_VIEW);
+        camera.position.lerp(goalPos, 1 - Math.exp(-dt * 4));
+        look.current.lerp(anchorPos, 1 - Math.exp(-dt * 6));
+        camera.lookAt(look.current);
+        wasFocus.current = true;
+      } else {
+        if (wasFocus.current) {
+          wasFocus.current = false;
+          lookDir.subVectors(look.current, camera.position).normalize();
+          w.yaw = w.goalYaw = Math.atan2(-lookDir.x, -lookDir.z);
+          w.pitch = w.goalPitch = Math.asin(THREE.MathUtils.clamp(lookDir.y, -1, 1));
+          w.goalPos.set(
+            THREE.MathUtils.clamp(camera.position.x, ROOM_MIN.x, ROOM_MAX.x),
+            ROOM_EYE.y,
+            THREE.MathUtils.clamp(camera.position.z + 0.12, ROOM_MIN.z, ROOM_MAX.z),
+          );
+        }
+        goalPos.copy(w.goalPos);
+        const cp = Math.cos(w.pitch);
+        lookDir.set(-Math.sin(w.yaw) * cp, Math.sin(w.pitch), -Math.cos(w.yaw) * cp);
+        camera.position.lerp(goalPos, 1 - Math.exp(-dt * 7));
+        look.current.lerp(goalLook.copy(camera.position).add(lookDir), 1 - Math.exp(-dt * 14));
+        camera.lookAt(look.current);
+      }
       kk = -1;
     } else {
       goalPos.copy(DOOR_FRONT);
@@ -243,7 +294,7 @@ function CameraRig({ onSection, inspect, inside }: { onSection: (i: number) => v
       camera.lookAt(look.current);
     }
     const cam = camera as THREE.PerspectiveCamera;
-    const fov = st === "in" ? 68 : 42;
+    const fov = st === "in" ? (focus ? 46 : 68) : 42;
     if (Math.abs(cam.fov - fov) > 0.05) {
       cam.fov += (fov - cam.fov) * (1 - Math.exp(-dt * 3));
       cam.updateProjectionMatrix();
@@ -378,12 +429,18 @@ function useNeonText(text: string, color: string) {
       ctx.font = font;
       ctx.letterSpacing = "3px";
       ctx.textBaseline = "middle";
-      ctx.shadowColor = color;
-      ctx.fillStyle = color;
-      ctx.shadowBlur = 16;
+      const hsl = { h: 0, s: 0, l: 0 };
+      new THREE.Color(color).getHSL(hsl);
+      const deep = `hsl(${hsl.h * 360}, 100%, 50%)`;
+      const core = `hsl(${hsl.h * 360}, 100%, 66%)`;
+      ctx.shadowColor = deep;
+      ctx.fillStyle = deep;
+      ctx.shadowBlur = 22;
+      ctx.fillText(text, 20, TICKER_PX / 2);
+      ctx.shadowBlur = 8;
       ctx.fillText(text, 20, TICKER_PX / 2);
       ctx.shadowBlur = 0;
-      ctx.fillStyle = "#" + new THREE.Color(color).lerp(new THREE.Color("#ffffff"), 0.3).getHexString();
+      ctx.fillStyle = core;
       ctx.fillText(text, 20, TICKER_PX / 2);
       const t = new THREE.CanvasTexture(canvas);
       t.colorSpace = THREE.SRGBColorSpace;
@@ -429,7 +486,7 @@ function NeonTicker({ path, items }: { path: EscalatorPath; items: LiftItem[] })
       </mesh>
       <mesh renderOrder={13}>
         <planeGeometry args={[length, TICKER_H]} />
-        <meshBasicMaterial map={texture} transparent depthWrite={false} toneMapped={false} side={THREE.DoubleSide} color={[1.05, 1.05, 1.05]} />
+        <meshBasicMaterial map={texture} transparent depthWrite={false} toneMapped={false} side={THREE.DoubleSide} color={[1.6, 1.6, 1.6]} />
       </mesh>
     </group>
   );
@@ -578,6 +635,9 @@ interface WorldProps {
   inside: boolean;
   mood: number;
   onMood: (i: number) => void;
+  focus: boolean;
+  onFocus: (on: boolean) => void;
+  onEnter: () => void;
 }
 
 function SceneLights({ inside }: { inside: boolean }) {
@@ -605,7 +665,7 @@ function SceneLights({ inside }: { inside: boolean }) {
   );
 }
 
-export default function World({ onSection, active, lift, onLift, inspect, inside, mood, onMood }: WorldProps) {
+export default function World({ onSection, active, lift, onLift, inspect, inside, mood, onMood, focus, onFocus, onEnter }: WorldProps) {
   return (
     <>
       <color attach="background" args={[ZENITH]} />
@@ -654,12 +714,19 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
         <CalmPowerStation
           position={[1.2, TOP + 0.75, 4.6]}
           mood={mood}
-          onPanelButton={onMood}
-          interior={<CalmInterior mood={mood} lit={inside} />}
+          buttonColors={MOOD_COLORS}
+          buttonLabels={MOOD_NAMES}
+          onPanelButton={(i) => {
+            if (!inside) return;
+            onMood(i === mood ? -1 : i);
+            onFocus(true);
+          }}
+          onPanelFocus={inside ? () => onFocus(true) : undefined}
+          interior={<CalmInterior mood={mood} lit={inside} onEnter={active === "contact" && !inside ? onEnter : undefined} />}
         />
       </Place>
 
-      <CameraRig onSection={onSection} inspect={inspect} inside={inside} />
+      <CameraRig onSection={onSection} inspect={inspect} inside={inside} focus={focus} onFocusExit={() => onFocus(false)} />
 
       <EffectComposer multisampling={0}>
         <Bloom mipmapBlur intensity={1.15} luminanceThreshold={0.55} luminanceSmoothing={0.25} radius={0.75} />

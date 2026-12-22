@@ -131,6 +131,7 @@ export default function App() {
   const [inspect, setInspect] = useState(false);
   const [inside, setInside] = useState(false);
   const [mood, setMood] = useState(0);
+  const [focus, setFocus] = useState(false);
   const active = SECTIONS[index]?.id ?? "intro";
   const enter = () => {
     setInspect(false);
@@ -142,15 +143,20 @@ export default function App() {
     setInside(false);
   }, [index]);
   useEffect(() => {
+    if (!inside) setFocus(false);
+  }, [inside]);
+  useEffect(() => {
     if (!inspect && !inside) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      if (focus) return setFocus(false);
       setInspect(false);
       setInside(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [inspect, inside]);
+  }, [inspect, inside, focus]);
+  const moodName = mood >= 0 ? MOODS[mood].name : "выключен";
   return (
     <>
       <Canvas dpr={[1, 1.75]} camera={{ position: [0, 11, 20], fov: 42, near: 0.1, far: 200 }} gl={{ antialias: true, powerPreference: "high-performance" }}>
@@ -165,6 +171,9 @@ export default function App() {
               inside={inside}
               mood={mood}
               onMood={setMood}
+              focus={focus}
+              onFocus={setFocus}
+              onEnter={enter}
             />
             <Scroll html style={{ width: "100vw" }}>
               <Panels lift={lift} onLift={setLift} inspect={inspect || inside} onInspect={() => setInspect(true)} onEnter={enter} />
@@ -200,13 +209,22 @@ export default function App() {
           <button onClick={() => setInspect(false)}>Вернуть описание</button>
         </div>
       )}
-      {inside && (
+      {inside && !focus && (
         <div className="inspect-bar">
           <span>
-            <b>Вы внутри Острова спокойствия · свет: {MOODS[mood].name}</b>
-            <small>Тяните — оглядеться. WASD, стрелки или колесо — ходить. Пульт над кроватью меняет свет, вывески кликаются</small>
+            <b>Вы внутри Острова спокойствия · свет: {moodName}</b>
+            <small>Тяните — оглядеться. WASD, стрелки или колесо — ходить. Нажмите на пульт над кроватью, чтобы подойти к нему. Вывески и конверт кликаются</small>
           </span>
           <button onClick={() => setInside(false)}>Выйти наружу</button>
+        </div>
+      )}
+      {inside && focus && (
+        <div className="inspect-bar">
+          <span>
+            <b>Пульт · свет: {moodName}</b>
+            <small>Каждая кнопка включает свой свет. Нажмите горящую кнопку ещё раз — свет погаснет, останется только неон</small>
+          </span>
+          <button onClick={() => setFocus(false)}>Отойти</button>
         </div>
       )}
       <Loader />

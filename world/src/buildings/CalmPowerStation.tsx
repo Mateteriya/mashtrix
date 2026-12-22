@@ -2,7 +2,7 @@
 
 import React, { useRef, useMemo, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { RoundedBox } from '@react-three/drei';
+import { Html, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 
 // ——— Ручей ———
@@ -129,6 +129,9 @@ interface CalmPowerStationProps {
   interior?: React.ReactNode;
   mood?: number;
   onPanelButton?: (index: number) => void;
+  onPanelFocus?: () => void;
+  buttonColors?: string[];
+  buttonLabels?: string[];
 }
 
 export default function CalmPowerStation({
@@ -138,6 +141,9 @@ export default function CalmPowerStation({
   interior,
   mood,
   onPanelButton,
+  onPanelFocus,
+  buttonColors,
+  buttonLabels,
 }: CalmPowerStationProps) {
   const [hoverButton, setHoverButton] = useState<number | null>(null);
   const groupRef = useRef<THREE.Group>(null);
@@ -288,8 +294,8 @@ export default function CalmPowerStation({
   // Комета — шарик в 2 раза меньше, мерцающий
   const cometMesh = useMemo(() => {
     return new THREE.Mesh(
-      new THREE.SphereGeometry(0.004, 12, 10),
-      new THREE.MeshBasicMaterial({ color: 0xf8f4ff, transparent: true, opacity: 0.95 })
+      new THREE.SphereGeometry(0.008, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xf8f4ff, transparent: true, opacity: 0.95, toneMapped: false })
     );
   }, []);
 
@@ -1972,7 +1978,7 @@ export default function CalmPowerStation({
         const mesh = twinkleStarsRef.current;
         const [x, y, z] = twinkleStarsData[i];
         pos.set(x, y, z);
-        const twinkle = (0.5 + 0.3 * Math.sin(time * 1.2 + phases[i])) * 0.82;
+        const twinkle = (0.5 + 0.3 * Math.sin(time * 1.2 + phases[i])) * 1.9;
         scale.set(twinkle, twinkle, twinkle);
         matrix.compose(pos, new THREE.Quaternion(), scale);
         mesh.setMatrixAt(di, matrix);
@@ -2007,7 +2013,7 @@ export default function CalmPowerStation({
       for (let j = 0; j < stars.length; j++) {
         const { pos: p, phase } = stars[j];
         pos.set(p[0], p[1], p[2]);
-        const twinkle = 0.5 + 0.3 * Math.sin(time * 1.2 + phase);
+        const twinkle = (0.5 + 0.3 * Math.sin(time * 1.2 + phase)) * 2.2;
         scale.set(twinkle, twinkle, twinkle);
         matrix.compose(pos, new THREE.Quaternion(), scale);
         mesh.setMatrixAt(j, matrix);
@@ -2069,12 +2075,12 @@ export default function CalmPowerStation({
         if (inGap) {
           cosmicCometRef.current.position.set(-999, -999, -999);
         } else {
-          cosmicCometRef.current.position.set(x, cosmicSkyY, z);
+          cosmicCometRef.current.position.set(x, twinkleStarsY, z);
           cosmicCometRef.current.rotation.set(Math.PI / 2, 0, 0);
           const twinkle = 0.75 + 0.3 * Math.sin(time * 1.2);
           cosmicCometRef.current.scale.setScalar(twinkle);
           const mat = cometMesh.material as THREE.MeshBasicMaterial;
-          mat.color.setHex(cosmicCometIndexRef.current === 8 ? 0x87ceeb : 0xf8f4ff);
+          mat.color.setHex(cosmicCometIndexRef.current === 8 ? 0x87ceeb : 0xf8f4ff).multiplyScalar(2.2);
         }
       }
     }
@@ -3342,7 +3348,6 @@ export default function CalmPowerStation({
             const panelH = 0.14;
             const panelThickness = 0.018;
             const btnR = 0.02;
-            const btnDepth = 0.004;
             const ledR = 0.007;
             const leverW = 0.018;
             const leverH = 0.028;
@@ -3353,13 +3358,26 @@ export default function CalmPowerStation({
             const frontFaceZ = panelThickness / 2;
             panelBaseYRef.current = panelFloatY;
             return (
-              <group ref={panelFloatRef} position={[0, panelFloatY, panelZ]} renderOrder={12}>
+              <group
+                ref={panelFloatRef}
+                position={[0, panelFloatY, panelZ]}
+                renderOrder={12}
+                onClick={(e) => { if (!onPanelFocus) return; e.stopPropagation(); if (e.delta < 6) onPanelFocus(); }}
+                onPointerOver={() => { if (onPanelFocus) document.body.style.cursor = 'pointer'; }}
+                onPointerOut={() => { document.body.style.cursor = ''; }}
+              >
                 {/* Корпус панели — космически-фиолетовый, полупрозрачный (задняя панель и рамка) */}
-                <RoundedBox args={[panelW, panelH, panelThickness]} radius={0.012} smoothness={4} position={[0, 0, 0]} renderOrder={11}>
+                <RoundedBox
+                  args={[panelW, panelH, panelThickness]}
+                  radius={0.012}
+                  smoothness={4}
+                  position={[0, 0, 0]}
+                  renderOrder={11}
+                >
                   <meshStandardMaterial
                     color={0x3a0f6a}
                     emissive={0x5a1c8a}
-                    emissiveIntensity={0.12}
+                    emissiveIntensity={0.3}
                     metalness={0.45}
                     roughness={0.5}
                     transparent
@@ -3379,41 +3397,47 @@ export default function CalmPowerStation({
                   />
                 </mesh>
                 {/* Кнопки — 6 больших, разноцветные (синие, фиолетовые и др.) */}
-                {(() => {
-                  const btnColors = [
-                    { color: 0x4a7ec8, emissive: 0x5a8ed8 },
-                    { color: 0x6a4a9e, emissive: 0x7a5aae },
-                    { color: 0x4a9e9e, emissive: 0x5aaebe },
-                    { color: 0x8a4a9e, emissive: 0x9a5aae },
-                    { color: 0x4a6a9e, emissive: 0x5a7aae },
-                    { color: 0x9e6a8a, emissive: 0xae7a9a },
-                  ];
-                  return Array.from({ length: nButtons }, (_, i) => {
-                    const x = (i - (nButtons - 1) / 2) * spacing * 0.85;
-                    const c = btnColors[i % btnColors.length];
-                    return (
-                      <group
-                        key={`btn-${i}`}
-                        position={[x, 0.01, frontFaceZ + btnDepth / 2 + 0.001 + (mood === i ? -0.002 : 0)]}
-                        renderOrder={13}
-                        onClick={(e) => { e.stopPropagation(); if (e.delta < 6) onPanelButton?.(i); }}
-                        onPointerOver={(e) => { e.stopPropagation(); setHoverButton(i); document.body.style.cursor = 'pointer'; }}
-                        onPointerOut={() => { setHoverButton(null); document.body.style.cursor = ''; }}
-                      >
-                        <mesh rotation={[Math.PI / 2, 0, 0]} scale={hoverButton === i ? 1.15 : 1}>
-                          <cylinderGeometry args={[btnR, btnR, btnDepth, 24]} />
-                          <meshStandardMaterial
-                            color={c.color}
-                            emissive={c.emissive}
-                            emissiveIntensity={mood === i ? 2.2 : hoverButton === i ? 0.9 : active ? 0.2 : 0.1}
-                            metalness={0.4}
-                            roughness={0.5}
-                          />
+                {Array.from({ length: nButtons }, (_, i) => {
+                  const x = (i - (nButtons - 1) / 2) * spacing * 0.85;
+                  const tone = buttonColors?.[i] ?? '#8a7aff';
+                  const on = mood === i;
+                  const hover = hoverButton === i;
+                  const pop = on ? 0.002 : hover ? 0.009 : 0.006;
+                  return (
+                    <group
+                      key={`btn-${i}`}
+                      position={[x, 0.01, frontFaceZ + 0.001]}
+                      renderOrder={13}
+                      onClick={(e) => { e.stopPropagation(); if (e.delta < 6) onPanelButton?.(i); }}
+                      onPointerOver={(e) => { e.stopPropagation(); setHoverButton(i); document.body.style.cursor = 'pointer'; }}
+                      onPointerOut={() => { setHoverButton(null); document.body.style.cursor = ''; }}
+                    >
+                      <mesh position-z={0.002}>
+                        <torusGeometry args={[btnR * 1.12, btnR * 0.2, 12, 40]} />
+                        <meshStandardMaterial color={on ? tone : 0xd8d4e8} emissive={tone} emissiveIntensity={on ? 1.4 : hover ? 0.6 : 0.15} metalness={0.95} roughness={0.25} />
+                      </mesh>
+                      <mesh position-z={0.001}>
+                        <circleGeometry args={[btnR * 1.05, 32]} />
+                        <meshBasicMaterial color={0x0a0612} />
+                      </mesh>
+                      <group position-z={pop}>
+                        <mesh rotation={[Math.PI / 2, 0, 0]}>
+                          <cylinderGeometry args={[btnR * 0.92, btnR * 0.92, 0.008, 32]} />
+                          <meshStandardMaterial color={tone} emissive={tone} emissiveIntensity={on ? 1.25 : hover ? 1.0 : 0.55} metalness={0.1} roughness={0.35} toneMapped={!on} />
+                        </mesh>
+                        <mesh position-z={0.004} scale={[1, 1, 0.35]}>
+                          <sphereGeometry args={[btnR * 0.9, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+                          <meshStandardMaterial color={tone} emissive={tone} emissiveIntensity={on ? 1.4 : hover ? 1.15 : 0.7} metalness={0.1} roughness={0.2} toneMapped={!on} />
                         </mesh>
                       </group>
-                    );
-                  });
-                })()}
+                      {hover && buttonLabels?.[i] && (
+                        <Html position={[0, btnR * 3, 0.01]} center distanceFactor={0.6} zIndexRange={[30, 20]} style={{ pointerEvents: 'none' }}>
+                          <div className="panel-hint">{buttonLabels[i]}{on ? ' · выключить' : ''}</div>
+                        </Html>
+                      )}
+                    </group>
+                  );
+                })}
                 {/* Индикаторы-диодики — маленькие точки на панели, мигают */}
                 {Array.from({ length: nLeds }, (_, i) => {
                   const x = (i - (nLeds - 1) / 2) * (panelW / (nLeds + 1)) * 0.88;
@@ -3431,7 +3455,7 @@ export default function CalmPowerStation({
                       <meshStandardMaterial
                         color={colors[i % colors.length]}
                         emissive={colors[i % colors.length]}
-                        emissiveIntensity={0.8}
+                        emissiveIntensity={1.8}
                         roughness={0}
                         metalness={0}
                       />
@@ -3543,9 +3567,9 @@ export default function CalmPowerStation({
             <meshStandardMaterial
               color={stainedGlassColor1}
               emissive={stainedGlassEmissive1}
-              emissiveIntensity={active ? 0.5 : 0.35}
+              emissiveIntensity={0.12}
               transparent
-              opacity={0.82}
+              opacity={0.22}
               metalness={0.05}
               roughness={0.2}
               side={THREE.DoubleSide}
@@ -3559,9 +3583,9 @@ export default function CalmPowerStation({
             <meshStandardMaterial
               color={stainedGlassColor2}
               emissive={stainedGlassEmissive2}
-              emissiveIntensity={active ? 0.5 : 0.35}
+              emissiveIntensity={0.12}
               transparent
-              opacity={0.82}
+              opacity={0.22}
               metalness={0.05}
               roughness={0.2}
               side={THREE.DoubleSide}
