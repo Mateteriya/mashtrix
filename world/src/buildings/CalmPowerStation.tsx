@@ -125,19 +125,21 @@ interface CalmPowerStationProps {
   position: [number, number, number];
   active?: boolean;
   level?: number;
-  doorOpen?: boolean;
-  onDoorToggle?: () => void;
+  /** Rendered in building-local space: origin at the room centre, walls at ±0.9. */
+  interior?: React.ReactNode;
+  mood?: number;
+  onPanelButton?: (index: number) => void;
 }
 
 export default function CalmPowerStation({
   position,
   active = true,
   level = 1,
-  doorOpen = false,
-  onDoorToggle,
+  interior,
+  mood,
+  onPanelButton,
 }: CalmPowerStationProps) {
-  const doorPivotRef = useRef<THREE.Group>(null);
-  const [doorHover, setDoorHover] = useState(false);
+  const [hoverButton, setHoverButton] = useState<number | null>(null);
   const groupRef = useRef<THREE.Group>(null);
   const floatRef = useRef<THREE.Group>(null);
   const bridgeFloatingRef = useRef<THREE.Mesh>(null);
@@ -338,11 +340,11 @@ export default function CalmPowerStation({
   const railingGlow = new THREE.Color(0xda70d6); // орхидея — неоновое свечение перил
 
   // Цвета интерьера: светлые, мягкие
-  const interiorWallColor = new THREE.Color(0xf0e6f6); // светло-сиреневый — задняя стена
+  const interiorWallColor = new THREE.Color(0xd9c9e6); // светло-сиреневый — задняя стена
   const interiorSideColor = new THREE.Color(0x87ceeb); // светло-голубой sky blue — боковые стены
   const interiorSideGlow = new THREE.Color(0x6eb5e0); // голубое свечение для боковых стен
   const interiorFloorColor = new THREE.Color(0x8b7ec8); // фиолетовый как газ — пол
-  const interiorCeilingColor = new THREE.Color(0xf5f0ff); // светлый лавандовый — потолок
+  const interiorCeilingColor = new THREE.Color(0xcbbfe6); // светлый лавандовый — потолок
   const interiorGlow = new THREE.Color(0xc9a0dc); // мягкий сиреневый для свечения
   const mattressColor = new THREE.Color(0xf0e8ff); // мягкий кремово-лавандовый матрас
   const mattressEmissive = new THREE.Color(0xe8e0f8); // лёгкое свечение
@@ -709,30 +711,6 @@ export default function CalmPowerStation({
     shape.holes.push(hole);
     return new THREE.ShapeGeometry(shape);
   }, [wallBottomY, wallHeight, doorCenterY, buildingCenterY]);
-
-  const doorLeaf = useMemo(() => {
-    const w = DOOR_WIDTH - 0.012;
-    const r = w / 2;
-    const h = DOOR_HEIGHT - 0.006;
-    const hRect = h - r;
-    const shape = new THREE.Shape();
-    shape.moveTo(0, 0);
-    shape.lineTo(w, 0);
-    shape.lineTo(w, hRect);
-    shape.absarc(r, hRect, r, 0, Math.PI, false);
-    shape.lineTo(0, 0);
-    const leaf = new THREE.ExtrudeGeometry(shape, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2, curveSegments: 24 });
-    const edge = new THREE.EdgesGeometry(new THREE.ShapeGeometry(shape, 24));
-    const inset = new THREE.Shape();
-    const m = 0.045;
-    inset.moveTo(m, m);
-    inset.lineTo(w - m, m);
-    inset.lineTo(w - m, hRect);
-    inset.absarc(r, hRect, r - m, 0, Math.PI, false);
-    inset.lineTo(m, m);
-    const panel = new THREE.EdgesGeometry(new THREE.ShapeGeometry(inset, 24));
-    return { leaf, edge, panel, w, h };
-  }, []);
 
   // Волнистая арочка: приподнята за вершину; концы раздвинуты в стороны — кончики по диагонали вниз в стороны
   const wavyArchParams = useMemo(() => {
@@ -1754,12 +1732,6 @@ export default function CalmPowerStation({
   useFrame((state, delta) => {
     const time = state.clock.getElapsedTime();
     frameCountRef.current++;
-    if (doorPivotRef.current) {
-      const goal = doorOpen ? -1.9 : 0;
-      const r = doorPivotRef.current.rotation;
-      r.y += (goal - r.y) * (1 - Math.exp(-Math.min(delta, 0.05) * 4));
-    }
-
     if (floatRef.current) {
       const newY = floatBaseY + Math.sin(time * 0.8) * floatAmplitude;
       const prevY = prevFloatYRef.current;
@@ -2548,6 +2520,7 @@ export default function CalmPowerStation({
 
         {/* Корпус здания — 6 стен: внешние 5 + фронт с проёмом; интерьер — смещённые плоскости */}
         <group position={[0, buildingCenterY, 0]}>
+          {interior}
           {/* Внешние стены: задняя с проёмом под полукруглое окно; боковые с окнами */}
           <mesh position={[0, 0, -baseDepth / 2]} rotation={[0, Math.PI, 0]} geometry={backWallWithWindowGeometry} renderOrder={7}>
             <meshStandardMaterial color={exteriorPearl} emissive={exteriorGlow} emissiveIntensity={active ? 0.35 : 0.2} metalness={0.15} roughness={0.8} side={THREE.DoubleSide} />
@@ -2689,30 +2662,6 @@ export default function CalmPowerStation({
               polygonOffsetUnits={-2}
             />
           </mesh>
-          <group
-            ref={doorPivotRef}
-            position={[-DOOR_WIDTH / 2 + 0.006, doorLocalY - DOOR_HEIGHT / 2 + 0.003, baseDepth / 2 - 0.008]}
-          >
-            <group
-              onClick={(e) => { e.stopPropagation(); onDoorToggle?.(); }}
-              onPointerOver={(e) => { e.stopPropagation(); setDoorHover(true); document.body.style.cursor = 'pointer'; }}
-              onPointerOut={() => { setDoorHover(false); document.body.style.cursor = ''; }}
-            >
-              <mesh geometry={doorLeaf.leaf} renderOrder={9}>
-                <meshStandardMaterial color={0x2a1658} emissive={0x5b2bd6} emissiveIntensity={doorHover ? 0.55 : 0.3} metalness={0.35} roughness={0.4} />
-              </mesh>
-              <lineSegments geometry={doorLeaf.edge} position={[0, 0, 0.03]}>
-                <lineBasicMaterial color={[1.4, 0.7, 2.6]} toneMapped={false} />
-              </lineSegments>
-              <lineSegments geometry={doorLeaf.panel} position={[0, 0, 0.03]}>
-                <lineBasicMaterial color={[0.6, 1.6, 2.4]} toneMapped={false} transparent opacity={0.8} />
-              </lineSegments>
-              <mesh position={[doorLeaf.w - 0.05, doorLeaf.h * 0.42, 0.04]}>
-                <sphereGeometry args={[0.014, 16, 12]} />
-                <meshBasicMaterial color={[2.6, 2.0, 0.8]} toneMapped={false} />
-              </mesh>
-            </group>
-          </group>
           {/* Изнутри — матовое стекло с фиолетово-сиреневым оттенком: сквозь него видна улица, лёгкий фиолетово-сиреневый фон */}
           <mesh position={[0, 0, baseDepth / 2 - 0.001]} geometry={frontWallWithDoorGeometry} renderOrder={7}>
             <meshStandardMaterial
@@ -2977,11 +2926,9 @@ export default function CalmPowerStation({
             <meshStandardMaterial
               color={interiorWallColor}
               emissive={interiorGlow}
-              emissiveIntensity={active ? 0.2 : 0.1}
+              emissiveIntensity={active ? 0.05 : 0.03}
               metalness={0.05}
               roughness={0.9}
-              transparent
-              opacity={0.85}
               side={THREE.FrontSide}
               polygonOffset
               polygonOffsetFactor={2}
@@ -3198,11 +3145,9 @@ export default function CalmPowerStation({
             <meshStandardMaterial
               color={interiorSideColor}
               emissive={interiorSideGlow}
-              emissiveIntensity={active ? 0.35 : 0.2}
+              emissiveIntensity={active ? 0.07 : 0.04}
               metalness={0.05}
               roughness={0.9}
-              transparent
-              opacity={0.85}
               side={THREE.FrontSide}
               polygonOffset
               polygonOffsetFactor={2}
@@ -3215,11 +3160,9 @@ export default function CalmPowerStation({
             <meshStandardMaterial
               color={interiorSideColor}
               emissive={interiorSideGlow}
-              emissiveIntensity={active ? 0.35 : 0.2}
+              emissiveIntensity={active ? 0.07 : 0.04}
               metalness={0.05}
               roughness={0.9}
-              transparent
-              opacity={0.85}
               side={THREE.FrontSide}
               polygonOffset
               polygonOffsetFactor={2}
@@ -3345,11 +3288,9 @@ export default function CalmPowerStation({
             <meshStandardMaterial
               color={interiorFloorColor}
               emissive={0x6a4a9e}
-              emissiveIntensity={active ? 0.7 : 0.5}
+              emissiveIntensity={active ? 0.18 : 0.12}
               metalness={0.05}
               roughness={0.4}
-              transparent
-              opacity={0.75}
               side={THREE.FrontSide}
               polygonOffset
               polygonOffsetFactor={4}
@@ -3451,13 +3392,20 @@ export default function CalmPowerStation({
                     const x = (i - (nButtons - 1) / 2) * spacing * 0.85;
                     const c = btnColors[i % btnColors.length];
                     return (
-                      <group key={`btn-${i}`} position={[x, 0.01, frontFaceZ + btnDepth / 2 + 0.001]} renderOrder={13}>
-                        <mesh rotation={[Math.PI / 2, 0, 0]}>
+                      <group
+                        key={`btn-${i}`}
+                        position={[x, 0.01, frontFaceZ + btnDepth / 2 + 0.001 + (mood === i ? -0.002 : 0)]}
+                        renderOrder={13}
+                        onClick={(e) => { e.stopPropagation(); if (e.delta < 6) onPanelButton?.(i); }}
+                        onPointerOver={(e) => { e.stopPropagation(); setHoverButton(i); document.body.style.cursor = 'pointer'; }}
+                        onPointerOut={() => { setHoverButton(null); document.body.style.cursor = ''; }}
+                      >
+                        <mesh rotation={[Math.PI / 2, 0, 0]} scale={hoverButton === i ? 1.15 : 1}>
                           <cylinderGeometry args={[btnR, btnR, btnDepth, 24]} />
                           <meshStandardMaterial
                             color={c.color}
                             emissive={c.emissive}
-                            emissiveIntensity={active ? 0.2 : 0.1}
+                            emissiveIntensity={mood === i ? 2.2 : hoverButton === i ? 0.9 : active ? 0.2 : 0.1}
                             metalness={0.4}
                             roughness={0.5}
                           />
@@ -3517,7 +3465,7 @@ export default function CalmPowerStation({
             <meshStandardMaterial
               color={interiorCeilingColor}
               emissive={interiorGlow}
-              emissiveIntensity={active ? 0.5 : 0.3}
+              emissiveIntensity={active ? 0.1 : 0.06}
               metalness={0.1}
               roughness={0.85}
               side={THREE.FrontSide}

@@ -10,6 +10,7 @@ import CalmPowerStation from "./buildings/CalmPowerStation";
 import Saturn from "./buildings/Saturn";
 import PurplePlanet from "./buildings/PurplePlanet";
 import { SECTIONS, type LiftItem, type Vec3 } from "./sections";
+import { CalmInterior } from "./Interior";
 
 const TOP = 0.28;
 const v = (a: Vec3) => new THREE.Vector3(...a);
@@ -30,6 +31,8 @@ const SIDE_SHIFT: Record<string, [number, number]> = { left: [-0.17, 0], right: 
 const DOOR_FRONT = new THREE.Vector3(1.2, 1.1, 6.7);
 const ROOM_EYE = new THREE.Vector3(1.2, 1.16, 5.12);
 const ROOM_CENTER = new THREE.Vector3(1.2, 1.12, 4.6);
+const ROOM_MIN = new THREE.Vector3(1.2 - 0.64, 0, 4.6 - 0.3);
+const ROOM_MAX = new THREE.Vector3(1.2 + 0.64, 0, 4.6 + 0.64);
 type Stage = "out" | "approach" | "in" | "leave";
 
 function CameraRig({ onSection, inspect, inside }: { onSection: (i: number) => void; inspect: boolean; inside: boolean }) {
@@ -47,8 +50,17 @@ function CameraRig({ onSection, inspect, inside }: { onSection: (i: number) => v
   const sph = useMemo(() => new THREE.Spherical(), []);
   const shift = useRef({ x: 0, y: 0 });
   const orbit = useRef({ yaw: 0, pitch: 0, zoom: 1, goalYaw: 0, goalPitch: 0, goalZoom: 1 });
+  const walk = useRef({ yaw: 0, pitch: 0, goalYaw: 0, goalPitch: 0, goalPos: ROOM_EYE.clone() });
+  const keys = useRef(new Set<string>());
   const last = useRef(-1);
   scrollBridge.el = scroll.el;
+
+  const stepWalk = (forward: number, strafe: number) => {
+    const w = walk.current;
+    const s = Math.sin(w.goalYaw), c = Math.cos(w.goalYaw);
+    w.goalPos.x = THREE.MathUtils.clamp(w.goalPos.x - s * forward + c * strafe, ROOM_MIN.x, ROOM_MAX.x);
+    w.goalPos.z = THREE.MathUtils.clamp(w.goalPos.z - c * forward - s * strafe, ROOM_MIN.z, ROOM_MAX.z);
+  };
 
   useEffect(() => {
     const el = scroll.el;
@@ -65,36 +77,92 @@ function CameraRig({ onSection, inspect, inside }: { onSection: (i: number) => v
       return;
     }
     el.style.overflowY = "hidden";
-    el.style.cursor = "grab";    let drag: { x: number; y: number } | null = null;
+    el.style.cursor = "grab";
+    el.style.touchAction = "none";
+    const w = walk.current;
+    if (inside) {
+      w.goalPos.copy(ROOM_EYE);
+      w.yaw = w.goalYaw = 0;
+      w.pitch = w.goalPitch = 0;
+    }
+    const pointers = new Map<number, { x: number; y: number }>();
+    let pinch = 0;
+    const spread = () => {
+      const [a, b] = [...pointers.values()];
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
+    const zoomBy = (amount: number) => {
+      if (inside) stepWalk(-amount * 1.6, 0);
+      else o.goalZoom = THREE.MathUtils.clamp(o.goalZoom * (1 + amount), 0.35, 1.8);
+    };
     const down = (e: PointerEvent) => {
-      drag = { x: e.clientX, y: e.clientY };
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 2) pinch = spread();
       el.style.cursor = "grabbing";
     };
     const move = (e: PointerEvent) => {
-      if (!drag) return;
-      o.goalYaw -= ((e.clientX - drag.x) / size.width) * 4;
-      o.goalPitch = THREE.MathUtils.clamp(o.goalPitch + ((e.clientY - drag.y) / size.height) * 2.2, -0.5, 0.9);
-      drag = { x: e.clientX, y: e.clientY };
+      const prev = pointers.get(e.pointerId);
+      if (!prev) return;
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 2) {
+        const d = spread();
+        if (pinch > 0) zoomBy((pinch - d) / 260);
+        pinch = d;
+        return;
+      }
+      const lookScale = Math.PI / Math.max(size.height, 400);
+      if (inside) {
+        w.goalYaw += dx * lookScale * 1.1;
+        w.goalPitch = THREE.MathUtils.clamp(w.goalPitch + dy * lookScale * 1.1, -1.25, 1.45);
+      } else {
+        o.goalYaw -= dx * lookScale * 1.6;
+        o.goalPitch = THREE.MathUtils.clamp(o.goalPitch + dy * lookScale * 1.2, -1.1, 1.25);
+      }
     };
-    const up = () => {
-      drag = null;
-      el.style.cursor = "grab";
+    const up = (e: PointerEvent) => {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) pinch = 0;
+      if (pointers.size === 0) el.style.cursor = "grab";
     };
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
-      if (inside) return;
-      o.goalZoom = THREE.MathUtils.clamp(o.goalZoom * (1 + Math.sign(e.deltaY) * 0.08), 0.45, 1.6);
+      zoomBy(THREE.MathUtils.clamp(e.deltaY / 1000, -0.12, 0.12));
     };
+    const key = (e: KeyboardEvent, on: boolean) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const code = e.code;
+      if (["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(code)) {
+        e.preventDefault();
+        if (on) keys.current.add(code);
+        else keys.current.delete(code);
+      }
+    };
+    const kd = (e: KeyboardEvent) => key(e, true);
+    const ku = (e: KeyboardEvent) => key(e, false);
+    const blur = () => keys.current.clear();
     el.addEventListener("pointerdown", down);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
     el.addEventListener("wheel", wheel, { passive: false });
+    window.addEventListener("keydown", kd);
+    window.addEventListener("keyup", ku);
+    window.addEventListener("blur", blur);
     return () => {
       el.removeEventListener("pointerdown", down);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
       el.removeEventListener("wheel", wheel);
+      window.removeEventListener("keydown", kd);
+      window.removeEventListener("keyup", ku);
+      window.removeEventListener("blur", blur);
+      el.style.touchAction = "";
+      keys.current.clear();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inspect, inside, scroll, size.width, size.height]);
 
   useEffect(() => {
@@ -117,6 +185,25 @@ function CameraRig({ onSection, inspect, inside }: { onSection: (i: number) => v
     const k = 1 - Math.exp(-dt * 3.2);
     const o = orbit.current;
     const ko = 1 - Math.exp(-dt * 6);
+    const w = walk.current;
+    const held = keys.current;
+    if (held.size) {
+      const d = Math.min(dt, 0.05);
+      const has = (...c: string[]) => c.some((x) => held.has(x));
+      const turn = (has("ArrowLeft", "KeyQ") ? 1 : 0) - (has("ArrowRight", "KeyE") ? 1 : 0);
+      const fwd = (has("KeyW", "ArrowUp") ? 1 : 0) - (has("KeyS", "ArrowDown") ? 1 : 0);
+      const side = (has("KeyD") ? 1 : 0) - (has("KeyA") ? 1 : 0);
+      if (inside) {
+        w.goalYaw += turn * d * 1.6;
+        if (fwd || side) stepWalk(fwd * d * 0.85, side * d * 0.7);
+      } else {
+        o.goalYaw -= (turn - side) * d * 1.2;
+        o.goalZoom = THREE.MathUtils.clamp(o.goalZoom * (1 - fwd * d * 0.9), 0.35, 1.8);
+      }
+    }
+    const kw = 1 - Math.exp(-dt * 9);
+    w.yaw += (w.goalYaw - w.yaw) * kw;
+    w.pitch += (w.goalPitch - w.pitch) * kw;
     o.yaw += (o.goalYaw - o.yaw) * ko;
     o.pitch += (o.goalPitch - o.pitch) * ko;
     o.zoom += (o.goalZoom - o.zoom) * ko;
@@ -137,27 +224,36 @@ function CameraRig({ onSection, inspect, inside }: { onSection: (i: number) => v
         goalPos.y += Math.sin(time * 0.23) * 0.08 + pointer.y * 0.2;
       }
     } else if (st === "in") {
-      goalPos.copy(ROOM_EYE);
-      lookDir.set(0, 0, -1).applyAxisAngle(THREE.Object3D.DEFAULT_UP, o.yaw * 0.6);
-      lookDir.y = THREE.MathUtils.clamp(o.pitch * 0.5, -0.45, 0.6);
-      goalLook.copy(ROOM_EYE).add(lookDir);
-      kk = 1 - Math.exp(-dt * 2.2);
+      goalPos.copy(w.goalPos);
+      const cp = Math.cos(w.pitch);
+      lookDir.set(-Math.sin(w.yaw) * cp, Math.sin(w.pitch), -Math.cos(w.yaw) * cp);
+      camera.position.lerp(goalPos, 1 - Math.exp(-dt * 7));
+      look.current.lerp(goalLook.copy(camera.position).add(lookDir), 1 - Math.exp(-dt * 14));
+      camera.lookAt(look.current);
+      kk = -1;
     } else {
       goalPos.copy(DOOR_FRONT);
       goalLook.copy(ROOM_CENTER);
       kk = 1 - Math.exp(-dt * 2.6);
       if (camera.position.distanceTo(DOOR_FRONT) < 0.3) stage.current = st === "approach" ? "in" : "out";
     }
-    camera.position.lerp(goalPos, kk);
-    look.current.lerp(goalLook, kk);
-    camera.lookAt(look.current);
+    if (kk >= 0) {
+      camera.position.lerp(goalPos, kk);
+      look.current.lerp(goalLook, kk);
+      camera.lookAt(look.current);
+    }
+    const cam = camera as THREE.PerspectiveCamera;
+    const fov = st === "in" ? 68 : 42;
+    if (Math.abs(cam.fov - fov) > 0.05) {
+      cam.fov += (fov - cam.fov) * (1 - Math.exp(-dt * 3));
+      cam.updateProjectionMatrix();
+    }
 
     const free = inspect || st !== "out" || size.width < 760;
     const wantX = free ? 0 : THREE.MathUtils.lerp(shifts[i][0], shifts[i + 1][0], t);
     const wantY = inspect || st !== "out" ? 0 : THREE.MathUtils.lerp(shifts[i][1], shifts[i + 1][1], t);
     shift.current.x += (wantX - shift.current.x) * k;
     shift.current.y += (wantY - shift.current.y) * k;
-    const cam = camera as THREE.PerspectiveCamera;
     cam.setViewOffset(size.width, size.height, shift.current.x * size.width, shift.current.y * size.height, size.width, size.height);
     const nearest = Math.round(f);
     if (nearest !== last.current) {
@@ -262,7 +358,7 @@ function SkyDome() {
   );
 }
 
-const TICKER_H = 0.095;
+const TICKER_H = 0.11;
 const TICKER_PX = 128;
 
 function useNeonText(text: string, color: string) {
@@ -275,19 +371,19 @@ function useNeonText(text: string, color: string) {
       const canvas = document.createElement("canvas");
       const ctx = canvas.getContext("2d")!;
       ctx.font = font;
+      ctx.letterSpacing = "3px";
       const width = Math.min(8192, Math.ceil(ctx.measureText(text).width) + 40);
       canvas.width = width;
       canvas.height = TICKER_PX;
       ctx.font = font;
+      ctx.letterSpacing = "3px";
       ctx.textBaseline = "middle";
       ctx.shadowColor = color;
       ctx.fillStyle = color;
-      ctx.shadowBlur = 26;
-      ctx.fillText(text, 20, TICKER_PX / 2);
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = 16;
       ctx.fillText(text, 20, TICKER_PX / 2);
       ctx.shadowBlur = 0;
-      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      ctx.fillStyle = "#" + new THREE.Color(color).lerp(new THREE.Color("#ffffff"), 0.3).getHexString();
       ctx.fillText(text, 20, TICKER_PX / 2);
       const t = new THREE.CanvasTexture(canvas);
       t.colorSpace = THREE.SRGBColorSpace;
@@ -326,10 +422,16 @@ function NeonTicker({ path, items }: { path: EscalatorPath; items: LiftItem[] })
 
   if (!texture) return null;
   return (
-    <mesh position={[(fx + tx) / 2, (fy + ty) / 2 - 0.05, fz + 0.135]} rotation-z={angle} renderOrder={13}>
-      <planeGeometry args={[length, TICKER_H]} />
-      <meshBasicMaterial map={texture} transparent depthWrite={false} toneMapped={false} side={THREE.DoubleSide} color={[1.6, 1.6, 1.6]} />
-    </mesh>
+    <group position={[(fx + tx) / 2, (fy + ty) / 2 - 0.05, fz + 0.135]} rotation-z={angle}>
+      <mesh position-z={-0.003} renderOrder={12}>
+        <planeGeometry args={[length, TICKER_H * 1.15]} />
+        <meshBasicMaterial color="#05020d" transparent opacity={0.78} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh renderOrder={13}>
+        <planeGeometry args={[length, TICKER_H]} />
+        <meshBasicMaterial map={texture} transparent depthWrite={false} toneMapped={false} side={THREE.DoubleSide} color={[1.05, 1.05, 1.05]} />
+      </mesh>
+    </group>
   );
 }
 
@@ -440,16 +542,16 @@ function ShoreRipples({ at, radius, color }: { at: [number, number]; radius: num
   );
 }
 
-function Place({ id, label, active, children, at }: { id: string; label: string; active: boolean; children: ReactNode; at: Vec3 }) {
+function Place({ id, label, active, children, at, hideLabel = false }: { id: string; label: string; active: boolean; children: ReactNode; at: Vec3; hideLabel?: boolean }) {
   const [hover, setHover] = useState(false);
   return (
     <group
-      onClick={(e) => { e.stopPropagation(); goToSection(id); }}
-      onPointerOver={(e) => { e.stopPropagation(); setHover(true); document.body.style.cursor = "pointer"; }}
+      onClick={(e) => { e.stopPropagation(); if (!hideLabel && e.delta < 6) goToSection(id); }}
+      onPointerOver={(e) => { e.stopPropagation(); setHover(true); if (!hideLabel) document.body.style.cursor = "pointer"; }}
       onPointerOut={() => { setHover(false); document.body.style.cursor = ""; }}
     >
       {children}
-      {(hover || active) && (
+      {(hover || active) && !hideLabel && (
         <Html position={at} center distanceFactor={10} zIndexRange={[10, 0]}>
           <div className={`place-label${active ? " is-active" : ""}`}>{label}</div>
         </Html>
@@ -474,21 +576,42 @@ interface WorldProps {
   onLift: (d: EscalatorDirection) => void;
   inspect: boolean;
   inside: boolean;
-  doorOpen: boolean;
-  onDoorToggle: () => void;
-  onEnter: () => void;
+  mood: number;
+  onMood: (i: number) => void;
 }
 
-export default function World({ onSection, active, lift, onLift, inspect, inside, doorOpen, onDoorToggle, onEnter }: WorldProps) {
+function SceneLights({ inside }: { inside: boolean }) {
+  const ambient = useRef<THREE.AmbientLight>(null);
+  const hemi = useRef<THREE.HemisphereLight>(null);
+  const sun = useRef<THREE.DirectionalLight>(null);
+  const pink = useRef<THREE.PointLight>(null);
+  useFrame((_, dt) => {
+    const k = 1 - Math.exp(-dt * 2.5);
+    const ease = (l: THREE.Light | null, out: number, inn: number) => {
+      if (l) l.intensity += ((inside ? inn : out) - l.intensity) * k;
+    };
+    ease(ambient.current, 0.35, 0.05);
+    ease(hemi.current, 0.55, 0.1);
+    ease(sun.current, 0.9, 0.45);
+    ease(pink.current, 18, 4);
+  });
+  return (
+    <>
+      <ambientLight ref={ambient} intensity={0.35} />
+      <hemisphereLight ref={hemi} args={["#8f7cff", "#0b0620", 0.55]} />
+      <directionalLight ref={sun} position={[-12, 18, 8]} intensity={0.9} color="#cdbbff" />
+      <pointLight ref={pink} position={[0, 6, 4]} intensity={18} distance={30} color="#ff9ad5" />
+    </>
+  );
+}
+
+export default function World({ onSection, active, lift, onLift, inspect, inside, mood, onMood }: WorldProps) {
   return (
     <>
       <color attach="background" args={[ZENITH]} />
       <fog attach="fog" args={[HORIZON, 16, 62]} />
       <SkyDome />
-      <ambientLight intensity={0.35} />
-      <hemisphereLight args={["#8f7cff", "#0b0620", 0.55]} />
-      <directionalLight position={[-12, 18, 8]} intensity={0.9} color="#cdbbff" />
-      <pointLight position={[0, 6, 4]} intensity={18} distance={30} color="#ff9ad5" />
+      <SceneLights inside={inside} />
       <pointLight position={[-4, 3.5, -16]} intensity={30} distance={45} decay={1.6} color="#9fd8ff" />
       <pointLight position={[12, 2.5, -8]} intensity={30} distance={30} decay={1.6} color="#c4a5ff" />
 
@@ -527,13 +650,13 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
           renderRiders={(path) => LIFT && <NeonTicker path={path} items={LIFT[path.direction].items} />}
         />
       </Place>
-      <Place id="contact" label="Остров спокойствия · связь" active={active === "contact"} at={[1.2, 3, 4.6]}>
-        <CalmPowerStation position={[1.2, TOP + 0.75, 4.6]} doorOpen={doorOpen} onDoorToggle={onDoorToggle} />
-        {doorOpen && !inside && active === "contact" && (
-          <Html position={[1.2, 1.42, 5.85]} center distanceFactor={6} zIndexRange={[25, 15]}>
-            <button className="enter-chip" onClick={onEnter}>войти внутрь</button>
-          </Html>
-        )}
+      <Place id="contact" label="Остров спокойствия · связь" active={active === "contact"} at={[1.2, 3, 4.6]} hideLabel={inside}>
+        <CalmPowerStation
+          position={[1.2, TOP + 0.75, 4.6]}
+          mood={mood}
+          onPanelButton={onMood}
+          interior={<CalmInterior mood={mood} lit={inside} />}
+        />
       </Place>
 
       <CameraRig onSection={onSection} inspect={inspect} inside={inside} />

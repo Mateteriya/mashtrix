@@ -4,6 +4,7 @@ import { Scroll, ScrollControls, useProgress } from "@react-three/drei";
 import World, { goToSection } from "./World";
 import { IS_OPEN, SECTIONS, type Lift } from "./sections";
 import type { EscalatorDirection } from "./buildings/RegretRecyclingStation";
+import { MOODS } from "./Interior";
 
 const NAV: Record<string, string> = {
   intro: "начало",
@@ -103,7 +104,7 @@ function Panels({ lift, onLift, inspect, onInspect, onEnter }: PanelsProps) {
             )}
             {s.door && (
               <button className="panel-enter" onClick={onEnter}>
-                Открыть дверь и войти в дом
+                Войти в дом
               </button>
             )}
             {i === 0 && <p className="scroll-cue">Прокрутите вниз</p>}
@@ -129,10 +130,9 @@ export default function App() {
   const [lift, setLift] = useState<EscalatorDirection>("up");
   const [inspect, setInspect] = useState(false);
   const [inside, setInside] = useState(false);
-  const [doorOpen, setDoorOpen] = useState(false);
+  const [mood, setMood] = useState(0);
   const active = SECTIONS[index]?.id ?? "intro";
   const enter = () => {
-    setDoorOpen(true);
     setInspect(false);
     setInside(true);
   };
@@ -163,9 +163,8 @@ export default function App() {
               onLift={setLift}
               inspect={inspect}
               inside={inside}
-              doorOpen={doorOpen}
-              onDoorToggle={() => setDoorOpen((d) => !d)}
-              onEnter={enter}
+              mood={mood}
+              onMood={setMood}
             />
             <Scroll html style={{ width: "100vw" }}>
               <Panels lift={lift} onLift={setLift} inspect={inspect || inside} onInspect={() => setInspect(true)} onEnter={enter} />
@@ -195,8 +194,8 @@ export default function App() {
       {inspect && (
         <div className="inspect-bar">
           <span>
-            <b>Тяните — повернуть, колесо — ближе</b>
-            <small>Кнопки на зданиях нажимаются по-настоящему</small>
+            <b>Тяните — облететь, колесо или щипок — ближе</b>
+            <small>Стрелки тоже вращают. Кнопки на зданиях нажимаются по-настоящему</small>
           </span>
           <button onClick={() => setInspect(false)}>Вернуть описание</button>
         </div>
@@ -204,8 +203,8 @@ export default function App() {
       {inside && (
         <div className="inspect-bar">
           <span>
-            <b>Вы внутри Острова спокойствия</b>
-            <small>Тяните, чтобы оглядеться</small>
+            <b>Вы внутри Острова спокойствия · свет: {MOODS[mood].name}</b>
+            <small>Тяните — оглядеться. WASD, стрелки или колесо — ходить. Пульт над кроватью меняет свет, вывески кликаются</small>
           </span>
           <button onClick={() => setInside(false)}>Выйти наружу</button>
         </div>
