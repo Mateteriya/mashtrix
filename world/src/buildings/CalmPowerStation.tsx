@@ -1,6 +1,6 @@
 
 
-import React, { useRef, useMemo } from 'react';
+import React, { useRef, useMemo, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
@@ -125,13 +125,19 @@ interface CalmPowerStationProps {
   position: [number, number, number];
   active?: boolean;
   level?: number;
+  doorOpen?: boolean;
+  onDoorToggle?: () => void;
 }
 
 export default function CalmPowerStation({
   position,
   active = true,
   level = 1,
+  doorOpen = false,
+  onDoorToggle,
 }: CalmPowerStationProps) {
+  const doorPivotRef = useRef<THREE.Group>(null);
+  const [doorHover, setDoorHover] = useState(false);
   const groupRef = useRef<THREE.Group>(null);
   const floatRef = useRef<THREE.Group>(null);
   const bridgeFloatingRef = useRef<THREE.Mesh>(null);
@@ -703,6 +709,30 @@ export default function CalmPowerStation({
     shape.holes.push(hole);
     return new THREE.ShapeGeometry(shape);
   }, [wallBottomY, wallHeight, doorCenterY, buildingCenterY]);
+
+  const doorLeaf = useMemo(() => {
+    const w = DOOR_WIDTH - 0.012;
+    const r = w / 2;
+    const h = DOOR_HEIGHT - 0.006;
+    const hRect = h - r;
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0);
+    shape.lineTo(w, 0);
+    shape.lineTo(w, hRect);
+    shape.absarc(r, hRect, r, 0, Math.PI, false);
+    shape.lineTo(0, 0);
+    const leaf = new THREE.ExtrudeGeometry(shape, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2, curveSegments: 24 });
+    const edge = new THREE.EdgesGeometry(new THREE.ShapeGeometry(shape, 24));
+    const inset = new THREE.Shape();
+    const m = 0.045;
+    inset.moveTo(m, m);
+    inset.lineTo(w - m, m);
+    inset.lineTo(w - m, hRect);
+    inset.absarc(r, hRect, r - m, 0, Math.PI, false);
+    inset.lineTo(m, m);
+    const panel = new THREE.EdgesGeometry(new THREE.ShapeGeometry(inset, 24));
+    return { leaf, edge, panel, w, h };
+  }, []);
 
   // Волнистая арочка: приподнята за вершину; концы раздвинуты в стороны — кончики по диагонали вниз в стороны
   const wavyArchParams = useMemo(() => {
@@ -1724,6 +1754,11 @@ export default function CalmPowerStation({
   useFrame((state, delta) => {
     const time = state.clock.getElapsedTime();
     frameCountRef.current++;
+    if (doorPivotRef.current) {
+      const goal = doorOpen ? -1.9 : 0;
+      const r = doorPivotRef.current.rotation;
+      r.y += (goal - r.y) * (1 - Math.exp(-Math.min(delta, 0.05) * 4));
+    }
 
     if (floatRef.current) {
       const newY = floatBaseY + Math.sin(time * 0.8) * floatAmplitude;
@@ -2654,6 +2689,30 @@ export default function CalmPowerStation({
               polygonOffsetUnits={-2}
             />
           </mesh>
+          <group
+            ref={doorPivotRef}
+            position={[-DOOR_WIDTH / 2 + 0.006, doorLocalY - DOOR_HEIGHT / 2 + 0.003, baseDepth / 2 - 0.008]}
+          >
+            <group
+              onClick={(e) => { e.stopPropagation(); onDoorToggle?.(); }}
+              onPointerOver={(e) => { e.stopPropagation(); setDoorHover(true); document.body.style.cursor = 'pointer'; }}
+              onPointerOut={() => { setDoorHover(false); document.body.style.cursor = ''; }}
+            >
+              <mesh geometry={doorLeaf.leaf} renderOrder={9}>
+                <meshStandardMaterial color={0x2a1658} emissive={0x5b2bd6} emissiveIntensity={doorHover ? 0.55 : 0.3} metalness={0.35} roughness={0.4} />
+              </mesh>
+              <lineSegments geometry={doorLeaf.edge} position={[0, 0, 0.03]}>
+                <lineBasicMaterial color={[1.4, 0.7, 2.6]} toneMapped={false} />
+              </lineSegments>
+              <lineSegments geometry={doorLeaf.panel} position={[0, 0, 0.03]}>
+                <lineBasicMaterial color={[0.6, 1.6, 2.4]} toneMapped={false} transparent opacity={0.8} />
+              </lineSegments>
+              <mesh position={[doorLeaf.w - 0.05, doorLeaf.h * 0.42, 0.04]}>
+                <sphereGeometry args={[0.014, 16, 12]} />
+                <meshBasicMaterial color={[2.6, 2.0, 0.8]} toneMapped={false} />
+              </mesh>
+            </group>
+          </group>
           {/* Изнутри — матовое стекло с фиолетово-сиреневым оттенком: сквозь него видна улица, лёгкий фиолетово-сиреневый фон */}
           <mesh position={[0, 0, baseDepth / 2 - 0.001]} geometry={frontWallWithDoorGeometry} renderOrder={7}>
             <meshStandardMaterial

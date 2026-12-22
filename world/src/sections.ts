@@ -28,6 +28,7 @@ export interface Section {
   text: string[];
   links?: Link[];
   lift?: Lift;
+  door?: boolean;
   side: "left" | "right" | "center";
   camera: Vec3;
   target: Vec3;
@@ -153,6 +154,7 @@ export const SECTIONS: Section[] = [
       { label: "GitHub", href: URLS.github },
       ...(IS_OPEN ? [RESUME] : []),
     ],
+    door: true,
     side: "left",
     camera: [7.5, 5.4, 12.5],
     target: [1.2, 0.9, 4.6],

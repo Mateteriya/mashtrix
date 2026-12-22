@@ -72,9 +72,10 @@ interface PanelsProps {
   onLift: (d: EscalatorDirection) => void;
   inspect: boolean;
   onInspect: () => void;
+  onEnter: () => void;
 }
 
-function Panels({ lift, onLift, inspect, onInspect }: PanelsProps) {
+function Panels({ lift, onLift, inspect, onInspect, onEnter }: PanelsProps) {
   return (
     <>
       {SECTIONS.map((s, i) => (
@@ -100,6 +101,11 @@ function Panels({ lift, onLift, inspect, onInspect }: PanelsProps) {
                 ))}
               </div>
             )}
+            {s.door && (
+              <button className="panel-enter" onClick={onEnter}>
+                Открыть дверь и войти в дом
+              </button>
+            )}
             {i === 0 && <p className="scroll-cue">Прокрутите вниз</p>}
           </article>
         </section>
@@ -122,23 +128,47 @@ export default function App() {
   const [index, setIndex] = useState(0);
   const [lift, setLift] = useState<EscalatorDirection>("up");
   const [inspect, setInspect] = useState(false);
+  const [inside, setInside] = useState(false);
+  const [doorOpen, setDoorOpen] = useState(false);
   const active = SECTIONS[index]?.id ?? "intro";
+  const enter = () => {
+    setDoorOpen(true);
+    setInspect(false);
+    setInside(true);
+  };
 
-  useEffect(() => setInspect(false), [index]);
   useEffect(() => {
-    if (!inspect) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setInspect(false);
+    setInspect(false);
+    setInside(false);
+  }, [index]);
+  useEffect(() => {
+    if (!inspect && !inside) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setInspect(false);
+      setInside(false);
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [inspect]);
+  }, [inspect, inside]);
   return (
     <>
       <Canvas dpr={[1, 1.75]} camera={{ position: [0, 11, 20], fov: 42, near: 0.1, far: 200 }} gl={{ antialias: true, powerPreference: "high-performance" }}>
         <Suspense fallback={null}>
           <ScrollControls pages={SECTIONS.length} damping={0.22}>
-            <World onSection={setIndex} active={active} lift={lift} onLift={setLift} inspect={inspect} />
+            <World
+              onSection={setIndex}
+              active={active}
+              lift={lift}
+              onLift={setLift}
+              inspect={inspect}
+              inside={inside}
+              doorOpen={doorOpen}
+              onDoorToggle={() => setDoorOpen((d) => !d)}
+              onEnter={enter}
+            />
             <Scroll html style={{ width: "100vw" }}>
-              <Panels lift={lift} onLift={setLift} inspect={inspect} onInspect={() => setInspect(true)} />
+              <Panels lift={lift} onLift={setLift} inspect={inspect || inside} onInspect={() => setInspect(true)} onEnter={enter} />
             </Scroll>
           </ScrollControls>
         </Suspense>
@@ -169,6 +199,15 @@ export default function App() {
             <small>Кнопки на зданиях нажимаются по-настоящему</small>
           </span>
           <button onClick={() => setInspect(false)}>Вернуть описание</button>
+        </div>
+      )}
+      {inside && (
+        <div className="inspect-bar">
+          <span>
+            <b>Вы внутри Острова спокойствия</b>
+            <small>Тяните, чтобы оглядеться</small>
+          </span>
+          <button onClick={() => setInside(false)}>Выйти наружу</button>
         </div>
       )}
       <Loader />

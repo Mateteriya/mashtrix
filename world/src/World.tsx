@@ -27,7 +27,14 @@ export function goToSection(id: string) {
 
 const SIDE_SHIFT: Record<string, [number, number]> = { left: [-0.17, 0], right: [0.17, 0], center: [0, 0.06] };
 
-function CameraRig({ onSection, inspect }: { onSection: (i: number) => void; inspect: boolean }) {
+const DOOR_FRONT = new THREE.Vector3(1.2, 1.1, 6.7);
+const ROOM_EYE = new THREE.Vector3(1.2, 1.16, 5.12);
+const ROOM_CENTER = new THREE.Vector3(1.2, 1.12, 4.6);
+type Stage = "out" | "approach" | "in" | "leave";
+
+function CameraRig({ onSection, inspect, inside }: { onSection: (i: number) => void; inspect: boolean; inside: boolean }) {
+  const stage = useRef<Stage>("out");
+  const lookDir = useMemo(() => new THREE.Vector3(), []);
   const scroll = useScroll();
   const { camera, pointer, size } = useThree();
   const cams = useMemo(() => SECTIONS.map((s) => v(s.camera)), []);
@@ -46,7 +53,10 @@ function CameraRig({ onSection, inspect }: { onSection: (i: number) => void; ins
   useEffect(() => {
     const el = scroll.el;
     const o = orbit.current;
-    if (!inspect) {
+    o.goalYaw = 0;
+    o.goalPitch = 0;
+    o.goalZoom = 1;
+    if (!inspect && !inside) {
       o.goalYaw = 0;
       o.goalPitch = 0;
       o.goalZoom = 1;
@@ -55,8 +65,7 @@ function CameraRig({ onSection, inspect }: { onSection: (i: number) => void; ins
       return;
     }
     el.style.overflowY = "hidden";
-    el.style.cursor = "grab";
-    let drag: { x: number; y: number } | null = null;
+    el.style.cursor = "grab";    let drag: { x: number; y: number } | null = null;
     const down = (e: PointerEvent) => {
       drag = { x: e.clientX, y: e.clientY };
       el.style.cursor = "grabbing";
@@ -73,6 +82,7 @@ function CameraRig({ onSection, inspect }: { onSection: (i: number) => void; ins
     };
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
+      if (inside) return;
       o.goalZoom = THREE.MathUtils.clamp(o.goalZoom * (1 + Math.sign(e.deltaY) * 0.08), 0.45, 1.6);
     };
     el.addEventListener("pointerdown", down);
@@ -85,7 +95,7 @@ function CameraRig({ onSection, inspect }: { onSection: (i: number) => void; ins
       window.removeEventListener("pointerup", up);
       el.removeEventListener("wheel", wheel);
     };
-  }, [inspect, scroll, size.width, size.height]);
+  }, [inspect, inside, scroll, size.width, size.height]);
 
   useEffect(() => {
     const el = scroll.el;
@@ -110,23 +120,41 @@ function CameraRig({ onSection, inspect }: { onSection: (i: number) => void; ins
     o.yaw += (o.goalYaw - o.yaw) * ko;
     o.pitch += (o.goalPitch - o.pitch) * ko;
     o.zoom += (o.goalZoom - o.zoom) * ko;
-    offset.subVectors(goalPos, goalLook);
-    sph.setFromVector3(offset);
-    sph.theta += o.yaw;
-    sph.phi = THREE.MathUtils.clamp(sph.phi - o.pitch, 0.15, 1.5);
-    sph.radius *= o.zoom * (inspect ? 0.9 : 1);
-    goalPos.copy(goalLook).add(offset.setFromSpherical(sph));
-    if (!inspect) {
-      goalPos.x += Math.sin(time * 0.18) * 0.18 + pointer.x * 0.35;
-      goalPos.y += Math.sin(time * 0.23) * 0.08 + pointer.y * 0.2;
+    if (inside && (stage.current === "out" || stage.current === "leave")) stage.current = "approach";
+    if (!inside && (stage.current === "approach" || stage.current === "in")) stage.current = "leave";
+    const st = stage.current;
+    let kk = k;
+
+    if (st === "out") {
+      offset.subVectors(goalPos, goalLook);
+      sph.setFromVector3(offset);
+      sph.theta += o.yaw;
+      sph.phi = THREE.MathUtils.clamp(sph.phi - o.pitch, 0.15, 1.5);
+      sph.radius *= o.zoom * (inspect ? 0.9 : 1);
+      goalPos.copy(goalLook).add(offset.setFromSpherical(sph));
+      if (!inspect) {
+        goalPos.x += Math.sin(time * 0.18) * 0.18 + pointer.x * 0.35;
+        goalPos.y += Math.sin(time * 0.23) * 0.08 + pointer.y * 0.2;
+      }
+    } else if (st === "in") {
+      goalPos.copy(ROOM_EYE);
+      lookDir.set(0, 0, -1).applyAxisAngle(THREE.Object3D.DEFAULT_UP, o.yaw * 0.6);
+      lookDir.y = THREE.MathUtils.clamp(o.pitch * 0.5, -0.45, 0.6);
+      goalLook.copy(ROOM_EYE).add(lookDir);
+      kk = 1 - Math.exp(-dt * 2.2);
+    } else {
+      goalPos.copy(DOOR_FRONT);
+      goalLook.copy(ROOM_CENTER);
+      kk = 1 - Math.exp(-dt * 2.6);
+      if (camera.position.distanceTo(DOOR_FRONT) < 0.3) stage.current = st === "approach" ? "in" : "out";
     }
-    camera.position.lerp(goalPos, k);
-    look.current.lerp(goalLook, k);
+    camera.position.lerp(goalPos, kk);
+    look.current.lerp(goalLook, kk);
     camera.lookAt(look.current);
 
-    const free = inspect || size.width < 760;
+    const free = inspect || st !== "out" || size.width < 760;
     const wantX = free ? 0 : THREE.MathUtils.lerp(shifts[i][0], shifts[i + 1][0], t);
-    const wantY = inspect ? 0 : THREE.MathUtils.lerp(shifts[i][1], shifts[i + 1][1], t);
+    const wantY = inspect || st !== "out" ? 0 : THREE.MathUtils.lerp(shifts[i][1], shifts[i + 1][1], t);
     shift.current.x += (wantX - shift.current.x) * k;
     shift.current.y += (wantY - shift.current.y) * k;
     const cam = camera as THREE.PerspectiveCamera;
@@ -445,9 +473,13 @@ interface WorldProps {
   lift: EscalatorDirection;
   onLift: (d: EscalatorDirection) => void;
   inspect: boolean;
+  inside: boolean;
+  doorOpen: boolean;
+  onDoorToggle: () => void;
+  onEnter: () => void;
 }
 
-export default function World({ onSection, active, lift, onLift, inspect }: WorldProps) {
+export default function World({ onSection, active, lift, onLift, inspect, inside, doorOpen, onDoorToggle, onEnter }: WorldProps) {
   return (
     <>
       <color attach="background" args={[ZENITH]} />
@@ -496,10 +528,15 @@ export default function World({ onSection, active, lift, onLift, inspect }: Worl
         />
       </Place>
       <Place id="contact" label="Остров спокойствия · связь" active={active === "contact"} at={[1.2, 3, 4.6]}>
-        <CalmPowerStation position={[1.2, TOP + 0.75, 4.6]} />
+        <CalmPowerStation position={[1.2, TOP + 0.75, 4.6]} doorOpen={doorOpen} onDoorToggle={onDoorToggle} />
+        {doorOpen && !inside && active === "contact" && (
+          <Html position={[1.2, 1.42, 5.85]} center distanceFactor={6} zIndexRange={[25, 15]}>
+            <button className="enter-chip" onClick={onEnter}>войти внутрь</button>
+          </Html>
+        )}
       </Place>
 
-      <CameraRig onSection={onSection} inspect={inspect} />
+      <CameraRig onSection={onSection} inspect={inspect} inside={inside} />
 
       <EffectComposer multisampling={0}>
         <Bloom mipmapBlur intensity={1.15} luminanceThreshold={0.55} luminanceSmoothing={0.25} radius={0.75} />

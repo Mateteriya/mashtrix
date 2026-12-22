@@ -165,6 +165,31 @@ canvas { display: block; }
   transition: color 0.2s, border-color 0.2s, background 0.2s;
 }
 .panel-inspect:hover { color: var(--ink); border-color: rgba(255, 217, 138, 0.6); background: rgba(255, 217, 138, 0.08); }
+.panel-enter {
+  margin-top: 14px;
+  width: 100%;
+  border: 1px solid rgba(196, 165, 255, 0.45);
+  border-radius: 14px;
+  padding: 10px 14px;
+  background: linear-gradient(120deg, rgba(91, 43, 214, 0.35), rgba(244, 114, 182, 0.22));
+  color: var(--ink);
+  font: 700 0.86rem var(--sans);
+  cursor: pointer;
+  box-shadow: 0 0 22px rgba(167, 139, 250, 0.25);
+  transition: box-shadow 0.25s, transform 0.25s;
+}
+.panel-enter:hover { box-shadow: 0 0 30px rgba(244, 114, 182, 0.45); transform: translateY(-1px); }
+.enter-chip {
+  border: 1px solid rgba(255, 217, 138, 0.7);
+  border-radius: 999px;
+  padding: 6px 14px;
+  background: rgba(14, 8, 32, 0.75);
+  color: var(--gold);
+  font: 700 13px var(--sans);
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 0 16px rgba(255, 217, 138, 0.35);
+}
 .inline-link {
   color: var(--ink);
   text-decoration: none;
