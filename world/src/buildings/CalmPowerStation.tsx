@@ -149,9 +149,126 @@ interface CalmPowerStationProps {
   /** Rendered on the right part of the panel face, centred, about 0.1 wide. */
   panelScreen?: React.ReactNode;
   panelZoomed?: boolean;
+  /** Camera is inside: side windows become clear glass. */
+  seeThrough?: boolean;
 }
 
 const frameMetal = <meshStandardMaterial color={0xcfa8ff} emissive={0x5b2f94} emissiveIntensity={0.45} metalness={0.5} roughness={0.32} />;
+
+function doorContour(offset: number, bottom: number): THREE.Vector2[] {
+  const w = DOOR_WIDTH / 2 + offset;
+  const r = DOOR_ARCH_RADIUS + offset;
+  const archY = bottom + DOOR_HEIGHT - DOOR_ARCH_RADIUS;
+  const pts = [new THREE.Vector2(-w, bottom)];
+  for (let i = 0; i <= 32; i++) {
+    const a = Math.PI - (i / 32) * Math.PI;
+    pts.push(new THREE.Vector2(Math.cos(a) * r, archY + Math.sin(a) * r));
+  }
+  pts.push(new THREE.Vector2(w, bottom));
+  return pts;
+}
+
+function bandShape(inner: THREE.Vector2[], outer: THREE.Vector2[]) {
+  const shape = new THREE.Shape(outer);
+  for (let i = inner.length - 1; i >= 0; i--) shape.lineTo(inner[i].x, inner[i].y);
+  shape.closePath();
+  return shape;
+}
+
+function semicircle(r: number, segments = 48) {
+  return Array.from({ length: segments + 1 }, (_, i) => {
+    const a = (i / segments) * Math.PI;
+    return new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r);
+  });
+}
+
+const portalGlow = <meshBasicMaterial color={[2, 1.45, 0.75]} toneMapped={false} />;
+
+function DoorPortal({ bottom, outerZ, innerZ }: { bottom: number; outerZ: number; innerZ: number }) {
+  const geos = useMemo(() => {
+    const trimDepth = 0.014;
+    const reveal = new THREE.ExtrudeGeometry(bandShape(doorContour(0, bottom), doorContour(0.008, bottom)), { depth: outerZ - innerZ + 0.004, bevelEnabled: false, curveSegments: 1 });
+    const trim = new THREE.ExtrudeGeometry(bandShape(doorContour(0.002, bottom), doorContour(0.04, bottom)), {
+      depth: trimDepth,
+      bevelEnabled: true,
+      bevelThickness: 0.003,
+      bevelSize: 0.003,
+      bevelSegments: 2,
+      curveSegments: 1,
+    });
+    const line = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(doorContour(0.021, bottom).map((p) => new THREE.Vector3(p.x, p.y, 0))), 96, 0.0022, 6, false);
+    return { reveal, trim, line, trimDepth };
+  }, [bottom, outerZ, innerZ]);
+  return (
+    <group>
+      <mesh geometry={geos.reveal} position-z={innerZ - 0.002}>
+        {frameMetal}
+      </mesh>
+      <mesh geometry={geos.trim} position-z={outerZ}>
+        {frameMetal}
+      </mesh>
+      <mesh geometry={geos.line} position-z={outerZ + geos.trimDepth + 0.0045}>
+        {portalGlow}
+      </mesh>
+      <mesh geometry={geos.trim} position-z={innerZ} rotation-y={Math.PI} scale-x={-1}>
+        {frameMetal}
+      </mesh>
+      <mesh geometry={geos.line} position-z={innerZ - geos.trimDepth - 0.0045}>
+        {portalGlow}
+      </mesh>
+      <mesh position={[0, bottom + 0.005, (outerZ + innerZ) / 2]}>
+        <boxGeometry args={[DOOR_WIDTH + 0.02, 0.01, outerZ - innerZ + 0.03]} />
+        {frameMetal}
+      </mesh>
+    </group>
+  );
+}
+
+function BackWindowFrame({ r, y, z }: { r: number; y: number; z: number }) {
+  const geos = useMemo(() => {
+    const arch = new THREE.ExtrudeGeometry(bandShape(semicircle(r), semicircle(r + 0.03)), {
+      depth: 0.012,
+      bevelEnabled: true,
+      bevelThickness: 0.003,
+      bevelSize: 0.003,
+      bevelSegments: 2,
+      curveSegments: 1,
+    });
+    const hub = new THREE.ExtrudeGeometry(bandShape(semicircle(0.1), semicircle(0.112)), { depth: 0.01, bevelEnabled: false, curveSegments: 1 });
+    const line = new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3(semicircle(r + 0.015, 64).map((p) => new THREE.Vector3(p.x, p.y, 0))),
+      96,
+      0.002,
+      6,
+      false,
+    );
+    return { arch, hub, line };
+  }, [r]);
+  const bar = 0.008;
+  return (
+    <group position={[0, y, z]}>
+      <mesh geometry={geos.arch}>{frameMetal}</mesh>
+      <mesh geometry={geos.line} position-z={0.0175}>
+        {portalGlow}
+      </mesh>
+      <mesh geometry={geos.hub}>{frameMetal}</mesh>
+      {[Math.PI / 2, Math.PI / 4, (3 * Math.PI) / 4].map((a) => (
+        <mesh key={a} position={[Math.cos(a) * (0.112 + (r - 0.112) / 2), Math.sin(a) * (0.112 + (r - 0.112) / 2), 0.005]} rotation-z={a}>
+          <boxGeometry args={[r - 0.112, bar, 0.01]} />
+          {frameMetal}
+        </mesh>
+      ))}
+      <mesh position={[0, -0.007, 0.012]}>
+        <boxGeometry args={[r * 2 + 0.09, 0.014, 0.024]} />
+        {frameMetal}
+      </mesh>
+      <mesh position={[0, -0.0005, 0.0245]}>
+        <boxGeometry args={[r * 2 + 0.07, 0.0018, 0.0018]} />
+        {portalGlow}
+      </mesh>
+    </group>
+  );
+}
 
 function CeilingWindowFrame({ x, y, z, w, d }: { x: number; y: number; z: number; w: number; d: number }) {
   const bar = 0.024;
@@ -311,20 +428,24 @@ const PanelSwitch = React.memo(function PanelSwitch({ x, on, label, glyph, onTog
       {...bind}
     >
       <RoundedBox args={[0.028, 0.03, 0.006]} radius={0.004} smoothness={3} position-z={0.003}>
-        <meshStandardMaterial color={0x1c1726} emissive={0x0c0914} emissiveIntensity={1} metalness={0.6} roughness={0.35} />
+        <meshStandardMaterial color={0x2a1448} emissive={0x1c0b38} emissiveIntensity={1} metalness={0.5} roughness={0.3} />
       </RoundedBox>
       <mesh position={[0, 0, 0.0065]}>
         <circleGeometry args={[0.0075, 24]} />
-        <meshStandardMaterial color={0xd8d4e6} emissive={0x4a4660} emissiveIntensity={0.6} metalness={0.6} roughness={0.2} />
+        <meshStandardMaterial color={0xe8b860} emissive={0x6a4210} emissiveIntensity={0.7} metalness={0.7} roughness={0.25} />
+      </mesh>
+      <mesh position={[0, 0, 0.0063]}>
+        <ringGeometry args={[0.0076, 0.0088, 32]} />
+        <meshBasicMaterial color={on ? [1.6, 1.2, 2.2] : [0.6, 0.45, 0.9]} toneMapped={false} />
       </mesh>
       <group ref={lever} position-z={0.007}>
         <mesh position-z={0.009} rotation-x={Math.PI / 2}>
           <cylinderGeometry args={[0.0022, 0.003, 0.018, 12]} />
-          <meshStandardMaterial color={0xeceaf4} emissive={0x5a5670} emissiveIntensity={hover ? 1 : 0.6} metalness={0.6} roughness={0.2} />
+          <meshStandardMaterial color={0xd9c2ff} emissive={0x5b3a96} emissiveIntensity={hover ? 1 : 0.55} metalness={0.6} roughness={0.2} />
         </mesh>
         <mesh position-z={0.019}>
           <sphereGeometry args={[0.0045, 16, 12]} />
-          <meshStandardMaterial color={on ? 0xffd37a : 0xb8b4c8} emissive={on ? 0xffb040 : 0x3a3650} emissiveIntensity={on ? 1.4 : 0.5} roughness={0.3} />
+          <meshStandardMaterial color={on ? 0xffd37a : 0x9f86e0} emissive={on ? 0xffb040 : 0x3d2a70} emissiveIntensity={on ? 1.4 : 0.6} roughness={0.3} />
         </mesh>
       </group>
       <mesh position={[0, -0.011, 0.0065]}>
@@ -363,6 +484,7 @@ export default function CalmPowerStation({
   switchGlyphs,
   panelScreen,
   panelZoomed = false,
+  seeThrough = false,
 }: CalmPowerStationProps) {
   const swayLevelRef = useRef(1);
   const groupRef = useRef<THREE.Group>(null);
@@ -1021,6 +1143,27 @@ export default function CalmPowerStation({
     hole.lineTo(winHw, winY + winHh);
     hole.lineTo(-winHw, winY + winHh);
     hole.lineTo(-winHw, winY - winHh);
+    shape.holes.push(hole);
+    return new THREE.ShapeGeometry(shape);
+  }, [baseDepth, baseHeight, foundationHeight]);
+
+  const innerSideWallGeometry = useMemo(() => {
+    const hd = (baseDepth - 0.12) / 2;
+    const hh = (baseHeight - foundationHeight - 0.12) / 2;
+    const shape = new THREE.Shape();
+    shape.moveTo(-hd, -hh);
+    shape.lineTo(-hd, hh);
+    shape.lineTo(hd, hh);
+    shape.lineTo(hd, -hh);
+    shape.lineTo(-hd, -hh);
+    const winHw = SIDE_WINDOW_W / 2;
+    const winHh = SIDE_WINDOW_H / 2;
+    const hole = new THREE.Path();
+    hole.moveTo(-winHw, -winHh);
+    hole.lineTo(winHw, -winHh);
+    hole.lineTo(winHw, winHh);
+    hole.lineTo(-winHw, winHh);
+    hole.lineTo(-winHw, -winHh);
     shape.holes.push(hole);
     return new THREE.ShapeGeometry(shape);
   }, [baseDepth, baseHeight, foundationHeight]);
@@ -2763,9 +2906,10 @@ export default function CalmPowerStation({
                   <meshStandardMaterial
                     color={stainedGlassColor1}
                     emissive={stainedGlassEmissive1}
-                    emissiveIntensity={active ? 0.5 : 0.35}
+                    emissiveIntensity={seeThrough ? 0.12 : active ? 0.5 : 0.35}
                     transparent
-                    opacity={0.85}
+                    opacity={seeThrough ? 0.3 : 0.85}
+                    depthWrite={!seeThrough}
                     metalness={0.05}
                     roughness={0.2}
                     side={THREE.DoubleSide}
@@ -2779,9 +2923,10 @@ export default function CalmPowerStation({
                   <meshStandardMaterial
                     color={stainedGlassColor2}
                     emissive={stainedGlassEmissive2}
-                    emissiveIntensity={active ? 0.5 : 0.35}
+                    emissiveIntensity={seeThrough ? 0.12 : active ? 0.5 : 0.35}
                     transparent
-                    opacity={0.85}
+                    opacity={seeThrough ? 0.3 : 0.85}
+                    depthWrite={!seeThrough}
                     metalness={0.05}
                     roughness={0.2}
                     side={THREE.DoubleSide}
@@ -2937,50 +3082,7 @@ export default function CalmPowerStation({
               </mesh>
             ))}
           </group>
-          {/* Рамка проёма — левый косяк */}
-          <mesh position={[
-            -DOOR_WIDTH / 2 - DOOR_FRAME_THICKNESS / 2,
-            doorLocalY,
-            baseDepth / 2 + DOOR_FRAME_DEPTH / 2
-          ]}>
-            <boxGeometry args={[DOOR_FRAME_THICKNESS, DOOR_HEIGHT, DOOR_FRAME_DEPTH]} />
-            <meshStandardMaterial
-              color={exteriorGolden}
-              emissive={exteriorGlow}
-              emissiveIntensity={active ? 0.4 : 0.25}
-              metalness={0.3}
-              roughness={0.6}
-            />
-          </mesh>
-          {/* Рамка проёма — правый косяк */}
-          <mesh position={[
-            DOOR_WIDTH / 2 + DOOR_FRAME_THICKNESS / 2,
-            doorLocalY,
-            baseDepth / 2 + DOOR_FRAME_DEPTH / 2
-          ]}>
-            <boxGeometry args={[DOOR_FRAME_THICKNESS, DOOR_HEIGHT, DOOR_FRAME_DEPTH]} />
-            <meshStandardMaterial
-              color={exteriorGolden}
-              emissive={exteriorGlow}
-              emissiveIntensity={active ? 0.4 : 0.25}
-              metalness={0.3}
-              roughness={0.6}
-            />
-          </mesh>
-          {/* Рамка проёма — арочная часть сверху */}
-          <mesh
-            position={[0, doorLocalY + DOOR_HEIGHT / 2, baseDepth / 2 + DOOR_FRAME_DEPTH / 2]}
-            rotation={[0, 0, 0]}
-          >
-            <torusGeometry args={[DOOR_ARCH_RADIUS + DOOR_FRAME_THICKNESS / 2, DOOR_FRAME_THICKNESS / 2, 8, 24, Math.PI]} />
-            <meshStandardMaterial
-              color={exteriorGolden}
-              emissive={exteriorGlow}
-              emissiveIntensity={active ? 0.4 : 0.25}
-              metalness={0.3}
-              roughness={0.6}
-            />
-          </mesh>
+          <DoorPortal bottom={doorLocalY - DOOR_HEIGHT / 2} outerZ={baseDepth / 2} innerZ={baseDepth / 2 - 0.06} />
           {/* Занавески-дуги — наверху проёма: суперяркий неон ультрафиолетово-космический индиго */}
           <mesh
             position={[0, doorLocalY + DOOR_HEIGHT / 2 + DOOR_ARCH_RADIUS, curtainZ + 0.02]}
@@ -3139,38 +3241,7 @@ export default function CalmPowerStation({
               polygonOffsetUnits={-2}
             />
           </mesh>
-          {/* Рамка полукруглого окна внутри — плоская (одна плоскость), строго в одной плоскости со стеклом + микро-сдвиг вперёд */}
-          {(() => {
-            const R = BACK_WINDOW_R;
-            const foh = 0.003;
-            const interiorWindowZ = -baseDepth / 2 + 0.06 + 0.008;
-            const interiorFrameZ = interiorWindowZ + 0.001; // плоская рамка чуть впереди стекла — без наложения
-            const shape = new THREE.Shape();
-            shape.moveTo(-R - foh, 0);
-            shape.lineTo(R + foh, 0);
-            shape.absarc(0, 0, R + foh, 0, Math.PI, false);
-            const hole = new THREE.Path();
-            hole.moveTo(-R, 0);
-            hole.lineTo(R, 0);
-            hole.absarc(0, 0, R, 0, Math.PI, false);
-            shape.holes.push(hole);
-            const frameGeom = new THREE.ShapeGeometry(shape);
-            return (
-                <mesh position={[0, 0.06, interiorFrameZ]} geometry={frameGeom} renderOrder={12}>
-                <meshStandardMaterial
-                  color={0xf0e8ff}
-                  emissive={0xe0d8f0}
-                  emissiveIntensity={active ? 0.1 : 0.05}
-                  metalness={0.1}
-                  roughness={0.5}
-                  side={THREE.DoubleSide}
-                  polygonOffset
-                  polygonOffsetFactor={1}
-                  polygonOffsetUnits={1}
-                />
-              </mesh>
-            );
-          })()}
+          <BackWindowFrame r={BACK_WINDOW_R} y={0.06} z={-baseDepth / 2 + 0.06} />
           {/* Занавески на полукруглом окне — дуги не доходят до нижней границы окна/рамки (видимый зазор) */}
           {(() => {
             const interiorFrameZ = -baseDepth / 2 + 0.06 + 0.009; // рамка: стекло + 1мм вперёд
@@ -3328,8 +3399,7 @@ export default function CalmPowerStation({
             );
           })()}
           {/* Внутренняя левая стена — приподнята вместе с полом */}
-          <mesh position={[-baseWidth / 2 + 0.06, 0.06, 0]} rotation={[0, Math.PI / 2, 0]}>
-            <planeGeometry args={[baseDepth - 0.12, baseHeight - foundationHeight - 0.12]} />
+          <mesh position={[-baseWidth / 2 + 0.06, 0.06, 0]} rotation={[0, Math.PI / 2, 0]} geometry={innerSideWallGeometry}>
             <meshStandardMaterial
               color={interiorSideColor}
               emissive={interiorSideGlow}
@@ -3343,8 +3413,7 @@ export default function CalmPowerStation({
             />
           </mesh>
           {/* Внутренняя правая стена — приподнята вместе с полом */}
-          <mesh position={[baseWidth / 2 - 0.06, 0.06, 0]} rotation={[0, -Math.PI / 2, 0]}>
-            <planeGeometry args={[baseDepth - 0.12, baseHeight - foundationHeight - 0.12]} />
+          <mesh position={[baseWidth / 2 - 0.06, 0.06, 0]} rotation={[0, -Math.PI / 2, 0]} geometry={innerSideWallGeometry}>
             <meshStandardMaterial
               color={interiorSideColor}
               emissive={interiorSideGlow}
@@ -3360,14 +3429,15 @@ export default function CalmPowerStation({
           {/* Окна на боковых стенах — широкие, невысокие, витражные */}
           <mesh position={[-baseWidth / 2 + 0.06 + 0.008, 0.06, 0]} rotation={[0, Math.PI / 2, 0]} renderOrder={11}>
             <planeGeometry args={[SIDE_WINDOW_W, SIDE_WINDOW_H]} />
-            <meshLambertMaterial
+            <meshStandardMaterial
               color={stainedGlassColor1}
               emissive={stainedGlassEmissive1}
-              emissiveIntensity={active ? 0.5 : 0.35}
+              emissiveIntensity={seeThrough ? 0.1 : active ? 0.5 : 0.35}
               transparent
-              opacity={0.82}
-
-
+              opacity={seeThrough ? 0.2 : 0.82}
+              metalness={0.1}
+              roughness={0.22}
+              depthWrite={false}
               side={THREE.DoubleSide}
               polygonOffset
               polygonOffsetFactor={-2}
@@ -3376,14 +3446,15 @@ export default function CalmPowerStation({
           </mesh>
           <mesh position={[baseWidth / 2 - 0.06 - 0.008, 0.06, 0]} rotation={[0, -Math.PI / 2, 0]} renderOrder={11}>
             <planeGeometry args={[SIDE_WINDOW_W, SIDE_WINDOW_H]} />
-            <meshLambertMaterial
+            <meshStandardMaterial
               color={stainedGlassColor2}
               emissive={stainedGlassEmissive2}
-              emissiveIntensity={active ? 0.5 : 0.35}
+              emissiveIntensity={seeThrough ? 0.1 : active ? 0.5 : 0.35}
               transparent
-              opacity={0.82}
-
-
+              opacity={seeThrough ? 0.2 : 0.82}
+              metalness={0.1}
+              roughness={0.22}
+              depthWrite={false}
               side={THREE.DoubleSide}
               polygonOffset
               polygonOffsetFactor={-2}

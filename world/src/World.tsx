@@ -758,7 +758,7 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
       <Stars radius={90} depth={40} count={5000} factor={4} saturation={0.6} fade speed={0.6} />
       <Sparkles count={140} scale={[26, 5, 26]} position={[0, 2.5, 0]} size={2.4} speed={0.35} color="#d8c4ff" />
 
-      <group visible={!deep}>
+      <group>
         <Saturn position={[-13, 5, -26]} scale={5.5} />
         <PurplePlanet position={[15, 4.2, -22]} scale={3} rotationSpeed={0.05} />
       </group>
@@ -767,26 +767,26 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
       <Sparkles count={90} scale={[34, 0.25, 34]} position={[0, 0.08, 0]} size={1.6} speed={0.25} opacity={0.7} color="#bfe9ff" />
 
       {ISLETS.map((it) => (
-        <group key={it.rim} visible={!deep || it.at[0] === 1.2}>
+        <group key={it.rim}>
           <Islet position={it.at} radius={it.radius} rim={it.rim} />
           <ShoreRipples at={it.at} radius={it.radius} color={it.rim} />
         </group>
       ))}
 
-      <group visible={!deep}>
+      <group>
         <Path from={[-3.4, 0.04, 0.2]} to={[-1.6, 0.04, -3.2]} color="#7dd3fc" />
         <Path from={[1.9, 0.04, -3.1]} to={[4.2, 0.04, -1.4]} color="#86efac" />
         <Path from={[4.6, 0.04, 2.4]} to={[3.2, 0.04, 3.6]} color="#f9a8d4" />
         <Path from={[-0.9, 0.04, 3.4]} to={[-3.9, 0.04, 2.4]} color="#c4b5fd" />
       </group>
 
-      <Place id="about" label="Маяк · обо мне" active={active === "about"} at={[-5.2, 4.4, 1]} visible={!deep}>
+      <Place id="about" label="Маяк · обо мне" active={active === "about"} at={[-5.2, 4.4, 1]}>
         <Lighthouse position={[-5.2, TOP + 1.25, 1]} />
       </Place>
-      <Place id="projects" label="Обсерватория · проекты" active={active === "projects"} at={[0, 5.2, -4.5]} visible={!deep}>
+      <Place id="projects" label="Обсерватория · проекты" active={active === "projects"} at={[0, 5.2, -4.5]}>
         <Observatory position={[0, TOP + 1.1, -4.5]} />
       </Place>
-      <Place id="now" label="Станция · в работе" active={active === "now"} at={[5.4, 3.2, 0.4]} visible={!deep}>
+      <Place id="now" label="Станция · в работе" active={active === "now"} at={[5.4, 3.2, 0.4]}>
         <RegretRecyclingStation
           position={[5.4, TOP + 0.6, 0.4]}
           direction={lift}
@@ -809,14 +809,16 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
           }}
           onPanelFocus={inside ? () => onFocus(!focus) : undefined}
           panelZoomed={focus}
+          seeThrough={deep}
           panelScreen={<RoomSchema mood={mood} neon={switches[0]} strip={switches[1]} />}
           switches={switches}
           switchLabels={SWITCH_LABELS}
           onSwitch={(i) => {
             if (!inside) return;
             onSwitch(i);
-            if (i === 0) requestGlance("neon");
-            if (i === 1) requestGlance("strip");
+            const variant = switches[i] ? "off" : "on";
+            if (i === 0) requestGlance("neon", variant);
+            if (i === 1) requestGlance("strip", variant);
           }}
           sway={switches[2]}
           interior={

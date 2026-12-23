@@ -43,16 +43,17 @@ export const GLANCE_POSES: Record<GlanceKind, { pos: Vec3; look: Vec3 }> = {
   strip: { pos: [0, 0.3, 0.45], look: [0, -0.58, -0.25] },
 };
 
-export const GLANCE: { kind: GlanceKind | null; start: number; seen: Set<GlanceKind> } = { kind: null, start: 0, seen: new Set() };
+export const GLANCE: { kind: GlanceKind | null; start: number; seen: Set<string> } = { kind: null, start: 0, seen: new Set() };
 
 export function resetGlances() {
   GLANCE.seen.clear();
   GLANCE.kind = null;
 }
 
-export function requestGlance(kind: GlanceKind) {
-  if (GLANCE.seen.has(kind)) return;
-  GLANCE.seen.add(kind);
+export function requestGlance(kind: GlanceKind, variant = "") {
+  const key = `${kind}:${variant}`;
+  if (GLANCE.seen.has(key)) return;
+  GLANCE.seen.add(key);
   GLANCE.kind = kind;
   GLANCE.start = performance.now() / 1000;
 }
@@ -651,7 +652,7 @@ export function RoomSchema({ mood, neon, strip }: { mood: number; neon: boolean;
       const inRoom = Math.abs(cam.x) < 0.84 && Math.abs(cam.z) < 0.84;
       dot.current.visible = inRoom;
       const [x, y] = toSchema(cam.x, cam.z);
-      const kd = Math.min(1, dt * 5);
+      const kd = Math.min(1, dt * 3);
       dot.current.position.x += (x - dot.current.position.x) * kd;
       dot.current.position.y += (y - dot.current.position.y) * kd;
       dot.current.scale.setScalar(1 + 0.25 * Math.sin(t * 4));
