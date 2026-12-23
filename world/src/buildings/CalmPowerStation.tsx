@@ -184,7 +184,7 @@ function semicircle(r: number, segments = 48) {
 
 const portalGlow = <meshBasicMaterial color={[2, 1.45, 0.75]} toneMapped={false} />;
 
-function DoorPortal({ bottom, outerZ, innerZ }: { bottom: number; outerZ: number; innerZ: number }) {
+function DoorPortal({ bottom, outerZ, innerZ, outerMaterial }: { bottom: number; outerZ: number; innerZ: number; outerMaterial: React.ReactNode }) {
   const geos = useMemo(() => {
     const trimDepth = 0.014;
     const reveal = new THREE.ExtrudeGeometry(bandShape(doorContour(0, bottom), doorContour(0.008, bottom)), { depth: outerZ - innerZ - 0.014, bevelEnabled: false, curveSegments: 1 });
@@ -197,10 +197,14 @@ function DoorPortal({ bottom, outerZ, innerZ }: { bottom: number; outerZ: number
       curveSegments: 1,
     });
     const line = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(doorContour(0.021, bottom).map((p) => new THREE.Vector3(p.x, p.y, 0))), 96, 0.0022, 6, false);
-    return { reveal, trim, line, trimDepth };
+    const outer = new THREE.ExtrudeGeometry(bandShape(doorContour(0, bottom), doorContour(DOOR_FRAME_THICKNESS, bottom)), { depth: 0.008, bevelEnabled: false, curveSegments: 1 });
+    return { reveal, trim, line, outer, trimDepth };
   }, [bottom, outerZ, innerZ]);
   return (
     <group>
+      <mesh geometry={geos.outer} position-z={outerZ + 0.0015}>
+        {outerMaterial}
+      </mesh>
       <mesh geometry={geos.reveal} position-z={innerZ - 0.002}>
         {frameMetal}
       </mesh>
@@ -220,8 +224,8 @@ function DoorPortal({ bottom, outerZ, innerZ }: { bottom: number; outerZ: number
 
 function BackWindowFrame({ r, y, z }: { r: number; y: number; z: number }) {
   const geos = useMemo(() => {
-    const arch = new THREE.ExtrudeGeometry(bandShape(semicircle(r), semicircle(r + 0.03)), {
-      depth: 0.006,
+    const arch = new THREE.ExtrudeGeometry(bandShape(semicircle(r + 0.003), semicircle(r + 0.03)), {
+      depth: 0.004,
       bevelEnabled: true,
       bevelThickness: 0.002,
       bevelSize: 0.002,
@@ -232,23 +236,23 @@ function BackWindowFrame({ r, y, z }: { r: number; y: number; z: number }) {
     return { arch, hub };
   }, [r]);
   const bar = 0.008;
-  const front = 0.012;
+  const overGlass = 0.009;
   return (
     <group position={[0, y, z]}>
-      <mesh geometry={geos.arch} position-z={front}>
+      <mesh geometry={geos.arch} position-z={0.0025}>
         {frameMetal}
       </mesh>
-      <mesh geometry={geos.hub} position-z={front}>
+      <mesh geometry={geos.hub} position-z={overGlass}>
         {frameMetal}
       </mesh>
       {[Math.PI / 2, Math.PI / 4, (3 * Math.PI) / 4].map((a) => (
-        <mesh key={a} position={[Math.cos(a) * (0.112 + (r - 0.112) / 2), Math.sin(a) * (0.112 + (r - 0.112) / 2), front + 0.003]} rotation-z={a}>
-          <boxGeometry args={[r - 0.114, bar, 0.006]} />
+        <mesh key={a} position={[Math.cos(a) * (0.112 + (r + 0.004 - 0.112) / 2), Math.sin(a) * (0.112 + (r + 0.004 - 0.112) / 2), overGlass + 0.003]} rotation-z={a}>
+          <boxGeometry args={[r + 0.004 - 0.112, bar, 0.006]} />
           {frameMetal}
         </mesh>
       ))}
-      <mesh position={[0, -0.009, 0.011]}>
-        <boxGeometry args={[r * 2 + 0.09, 0.014, 0.022]} />
+      <mesh position={[0, -0.0105, 0.006]}>
+        <boxGeometry args={[r * 2 + 0.06, 0.014, 0.012]} />
         {frameMetal}
       </mesh>
     </group>
@@ -3067,51 +3071,9 @@ export default function CalmPowerStation({
               </mesh>
             ))}
           </group>
-          {/* Рамка проёма — левый косяк */}
-          <mesh position={[
-            -DOOR_WIDTH / 2 - DOOR_FRAME_THICKNESS / 2,
-            doorLocalY,
-            baseDepth / 2 + DOOR_FRAME_DEPTH / 2
-          ]}>
-            <boxGeometry args={[DOOR_FRAME_THICKNESS, DOOR_HEIGHT, DOOR_FRAME_DEPTH]} />
-            <meshStandardMaterial
-              color={exteriorGolden}
-              emissive={exteriorGlow}
-              emissiveIntensity={active ? 0.4 : 0.25}
-              metalness={0.3}
-              roughness={0.6}
-            />
-          </mesh>
-          {/* Рамка проёма — правый косяк */}
-          <mesh position={[
-            DOOR_WIDTH / 2 + DOOR_FRAME_THICKNESS / 2,
-            doorLocalY,
-            baseDepth / 2 + DOOR_FRAME_DEPTH / 2
-          ]}>
-            <boxGeometry args={[DOOR_FRAME_THICKNESS, DOOR_HEIGHT, DOOR_FRAME_DEPTH]} />
-            <meshStandardMaterial
-              color={exteriorGolden}
-              emissive={exteriorGlow}
-              emissiveIntensity={active ? 0.4 : 0.25}
-              metalness={0.3}
-              roughness={0.6}
-            />
-          </mesh>
-          {/* Рамка проёма — арочная часть сверху */}
-          <mesh
-            position={[0, doorLocalY + DOOR_HEIGHT / 2, baseDepth / 2 + DOOR_FRAME_DEPTH / 2]}
-            rotation={[0, 0, 0]}
-          >
-            <torusGeometry args={[DOOR_ARCH_RADIUS + DOOR_FRAME_THICKNESS / 2, DOOR_FRAME_THICKNESS / 2, 8, 24, Math.PI]} />
-            <meshStandardMaterial
-              color={exteriorGolden}
-              emissive={exteriorGlow}
-              emissiveIntensity={active ? 0.4 : 0.25}
-              metalness={0.3}
-              roughness={0.6}
-            />
-          </mesh>
-          <DoorPortal bottom={doorLocalY - DOOR_HEIGHT / 2} outerZ={baseDepth / 2} innerZ={baseDepth / 2 - 0.06} />
+          <DoorPortal bottom={doorLocalY - DOOR_HEIGHT / 2} outerZ={baseDepth / 2} innerZ={baseDepth / 2 - 0.06}
+            outerMaterial={<meshStandardMaterial color={exteriorGolden} emissive={exteriorGlow} emissiveIntensity={active ? 0.4 : 0.25} metalness={0.3} roughness={0.6} />}
+          />
           {/* Занавески-дуги — наверху проёма: суперяркий неон ультрафиолетово-космический индиго */}
           <mesh
             position={[0, doorLocalY + DOOR_HEIGHT / 2 + DOOR_ARCH_RADIUS, curtainZ + 0.02]}
@@ -3286,7 +3248,7 @@ export default function CalmPowerStation({
             const curtainZ = interiorFrameZ + CURTAIN_FRAME_GAP;
             const tailZ = curtainZ - 0.008;
             const rodZ = interiorFrameZ + 0.008;
-            const rodForward = 0.004;
+            const rodForward = 0.007;
             const rodZVisible = rodZ + rodForward;
             const tailRaise = 0.012;
             const curtainCenterY = arcBottomY - backWindowCurtainHeight / 2 + tailRaise;
