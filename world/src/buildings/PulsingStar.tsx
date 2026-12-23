@@ -4,6 +4,9 @@ import React, { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 
+const TEMP_A = new THREE.Color();
+const TEMP_B = new THREE.Color();
+
 export interface PulsingStarProps {
   position: [number, number, number];
   active?: boolean;
@@ -45,9 +48,7 @@ export default function PulsingStar({
     const i0 = Math.floor(colorIndex) % starColorsHex.length;
     const i1 = (i0 + 1) % starColorsHex.length;
     const frac = colorIndex - Math.floor(colorIndex);
-    const starColorLerped = new THREE.Color()
-      .setHex(starColorsHex[i0])
-      .lerp(new THREE.Color(starColorsHex[i1]), frac);
+    const starColorLerped = TEMP_A.setHex(starColorsHex[i0]).lerp(TEMP_B.setHex(starColorsHex[i1]), frac);
 
     const pulseScale = 1 + 0.02 * Math.sin(time * 2);
     const pulseEmit = 1 + 0.25 * Math.sin(time * 2.2);

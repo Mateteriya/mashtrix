@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Html, MeshReflectorMaterial, Sparkles, Stars, useScroll } from "@react-three/drei";
-import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
+import { Bloom, EffectComposer, SMAA, Vignette } from "@react-three/postprocessing";
 import Lighthouse from "./buildings/Lighthouse";
 import Observatory from "./buildings/Observatory";
 import RegretRecyclingStation, { type EscalatorDirection, type EscalatorPath } from "./buildings/RegretRecyclingStation";
@@ -40,6 +40,7 @@ const ROOM_MAX = new THREE.Vector3(1.2 + 0.64, 0, 4.6 + 0.64);
 type Stage = "out" | "approach" | "in" | "leave";
 
 interface RigProps {
+  onDeep: (deep: boolean) => void;
   onSection: (i: number) => void;
   inspect: boolean;
   inside: boolean;
@@ -47,7 +48,7 @@ interface RigProps {
   onFocusExit: () => void;
 }
 
-function CameraRig({ onSection, inspect, inside, focus, onFocusExit }: RigProps) {
+function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: RigProps) {
   const focusRef = useRef(focus);
   focusRef.current = focus;
   const exitRef = useRef(onFocusExit);
@@ -56,6 +57,8 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit }: RigProps)
   const anchorPos = useMemo(() => new THREE.Vector3(), []);
   const stage = useRef<Stage>("out");
   const lookDir = useMemo(() => new THREE.Vector3(), []);
+  const lookQuat = useMemo(() => new THREE.Quaternion(), []);
+  const lookEuler = useMemo(() => new THREE.Euler(), []);
   const scroll = useScroll();
   const { camera, pointer, size } = useThree();
   const cams = useMemo(() => SECTIONS.map((s) => v(s.camera)), []);
@@ -144,7 +147,7 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit }: RigProps)
       }
       if (inside) {
         w.goalYaw += dx * lookScale * 1.1;
-        w.goalPitch = THREE.MathUtils.clamp(w.goalPitch + dy * lookScale * 1.1, -1.25, 1.45);
+        w.goalPitch = THREE.MathUtils.clamp(w.goalPitch + dy * lookScale * 1.1, -1.35, Math.PI / 2);
       } else {
         o.goalYaw -= dx * lookScale * 1.6;
         o.goalPitch = THREE.MathUtils.clamp(o.goalPitch + dy * lookScale * 1.2, -1.1, 1.25);
@@ -214,7 +217,7 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit }: RigProps)
     const time = state.clock.elapsedTime;
     const k = 1 - Math.exp(-dt * 3.2);
     const o = orbit.current;
-    const ko = 1 - Math.exp(-dt * 6);
+    const ko = 1 - Math.exp(-dt * 8);
     const w = walk.current;
     const held = keys.current;
     if (held.size) {
@@ -231,14 +234,17 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit }: RigProps)
         o.goalZoom = THREE.MathUtils.clamp(o.goalZoom * (1 - fwd * d * 0.9), 0.35, 1.8);
       }
     }
-    const kw = 1 - Math.exp(-dt * 9);
+    const kw = 1 - Math.exp(-dt * 14);
     w.yaw += (w.goalYaw - w.yaw) * kw;
     w.pitch += (w.goalPitch - w.pitch) * kw;
     o.yaw += (o.goalYaw - o.yaw) * ko;
     o.pitch += (o.goalPitch - o.pitch) * ko;
     o.zoom += (o.goalZoom - o.zoom) * ko;
     if (inside && (stage.current === "out" || stage.current === "leave")) stage.current = "approach";
-    if (!inside && (stage.current === "approach" || stage.current === "in")) stage.current = "leave";
+    if (!inside && (stage.current === "approach" || stage.current === "in")) {
+      if (stage.current === "in") onDeep(false);
+      stage.current = "leave";
+    }
     const st = stage.current;
     let kk = k;
 
@@ -278,15 +284,19 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit }: RigProps)
         const cp = Math.cos(w.pitch);
         lookDir.set(-Math.sin(w.yaw) * cp, Math.sin(w.pitch), -Math.cos(w.yaw) * cp);
         camera.position.lerp(goalPos, 1 - Math.exp(-dt * 7));
-        look.current.lerp(goalLook.copy(camera.position).add(lookDir), 1 - Math.exp(-dt * 14));
-        camera.lookAt(look.current);
+        lookQuat.setFromEuler(lookEuler.set(w.pitch, w.yaw, 0, "YXZ"));
+        camera.quaternion.slerp(lookQuat, 1 - Math.exp(-dt * 22));
+        look.current.copy(camera.position).add(lookDir);
       }
       kk = -1;
     } else {
       goalPos.copy(DOOR_FRONT);
       goalLook.copy(ROOM_CENTER);
       kk = 1 - Math.exp(-dt * 2.6);
-      if (camera.position.distanceTo(DOOR_FRONT) < 0.3) stage.current = st === "approach" ? "in" : "out";
+      if (camera.position.distanceTo(DOOR_FRONT) < 0.3) {
+        stage.current = st === "approach" ? "in" : "out";
+        if (st === "approach") onDeep(true);
+      }
     }
     if (kk >= 0) {
       camera.position.lerp(goalPos, kk);
@@ -294,6 +304,11 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit }: RigProps)
       camera.lookAt(look.current);
     }
     const cam = camera as THREE.PerspectiveCamera;
+    const near = st === "out" ? 0.1 : 0.02;
+    if (cam.near !== near) {
+      cam.near = near;
+      cam.updateProjectionMatrix();
+    }
     const fov = st === "in" ? (focus ? 46 : 68) : 42;
     if (Math.abs(cam.fov - fov) > 0.05) {
       cam.fov += (fov - cam.fov) * (1 - Math.exp(-dt * 3));
@@ -542,8 +557,9 @@ function useWaterMaps() {
   }, []);
 }
 
-function Ocean() {
+function Ocean({ cheap }: { cheap: boolean }) {
   const { normalMap, heightMap } = useWaterMaps();
+  const normalScale = useMemo(() => new THREE.Vector2(0.28, 0.28), []);
   useFrame((_, dt) => {
     normalMap.offset.x += dt * 0.012;
     normalMap.offset.y += dt * 0.007;
@@ -551,27 +567,33 @@ function Ocean() {
     heightMap.offset.y += dt * 0.011;
   });
   return (
-    <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]}>
-      <planeGeometry args={[220, 220]} />
-      <MeshReflectorMaterial
-        blur={[300, 90]}
-        resolution={1024}
-        mixBlur={0.8}
-        mixStrength={7}
-        mixContrast={1.2}
-        roughness={0.34}
-        depthScale={1.1}
-        minDepthThreshold={0.4}
-        maxDepthThreshold={1.4}
-        color="#150d3a"
-        metalness={0.7}
-        mirror={1}
-        normalMap={normalMap}
-        normalScale={new THREE.Vector2(0.28, 0.28)}
-        distortionMap={heightMap}
-        distortion={0.35}
-      />
-    </mesh>
+    <>
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]} visible={cheap}>
+        <planeGeometry args={[220, 220]} />
+        <meshStandardMaterial color="#1b1146" metalness={0.6} roughness={0.3} normalMap={normalMap} normalScale={normalScale} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]} visible={!cheap}>
+        <planeGeometry args={[220, 220]} />
+        <MeshReflectorMaterial
+          blur={[300, 90]}
+          resolution={512}
+          mixBlur={0.8}
+          mixStrength={7}
+          mixContrast={1.2}
+          roughness={0.34}
+          depthScale={1.1}
+          minDepthThreshold={0.4}
+          maxDepthThreshold={1.4}
+          color="#150d3a"
+          metalness={0.7}
+          mirror={1}
+          normalMap={normalMap}
+          normalScale={normalScale}
+          distortionMap={heightMap}
+          distortion={0.35}
+        />
+      </mesh>
+    </>
   );
 }
 
@@ -599,10 +621,11 @@ function ShoreRipples({ at, radius, color }: { at: [number, number]; radius: num
   );
 }
 
-function Place({ id, label, active, children, at, hideLabel = false }: { id: string; label: string; active: boolean; children: ReactNode; at: Vec3; hideLabel?: boolean }) {
+function Place({ id, label, active, children, at, hideLabel = false, visible = true }: { id: string; label: string; active: boolean; children: ReactNode; at: Vec3; hideLabel?: boolean; visible?: boolean }) {
   const [hover, setHover] = useState(false);
   return (
     <group
+      visible={visible}
       onClick={(e) => { e.stopPropagation(); if (!hideLabel && e.delta < 6) goToSection(id); }}
       onPointerOver={(e) => { e.stopPropagation(); setHover(true); if (!hideLabel) document.body.style.cursor = "pointer"; }}
       onPointerOut={() => { setHover(false); document.body.style.cursor = ""; }}
@@ -638,7 +661,11 @@ interface WorldProps {
   focus: boolean;
   onFocus: (on: boolean) => void;
   onEnter: () => void;
+  switches: boolean[];
+  onSwitch: (i: number) => void;
 }
+
+const SWITCH_LABELS = ["Неон", "Лента", "Качка"];
 
 function SceneLights({ inside }: { inside: boolean }) {
   const ambient = useRef<THREE.AmbientLight>(null);
@@ -665,9 +692,19 @@ function SceneLights({ inside }: { inside: boolean }) {
   );
 }
 
-export default function World({ onSection, active, lift, onLift, inspect, inside, mood, onMood, focus, onFocus, onEnter }: WorldProps) {
+function DevProbe() {
+  const state = useThree();
+  useEffect(() => {
+    (window as unknown as { __r3f?: unknown }).__r3f = state;
+  }, [state]);
+  return null;
+}
+
+export default function World({ onSection, active, lift, onLift, inspect, inside, mood, onMood, focus, onFocus, onEnter, switches, onSwitch }: WorldProps) {
+  const [deep, setDeep] = useState(false);
   return (
     <>
+      {import.meta.env.DEV && <DevProbe />}
       <color attach="background" args={[ZENITH]} />
       <fog attach="fog" args={[HORIZON, 16, 62]} />
       <SkyDome />
@@ -678,31 +715,35 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
       <Stars radius={90} depth={40} count={5000} factor={4} saturation={0.6} fade speed={0.6} />
       <Sparkles count={140} scale={[26, 5, 26]} position={[0, 2.5, 0]} size={2.4} speed={0.35} color="#d8c4ff" />
 
-      <Saturn position={[-13, 5, -26]} scale={5.5} />
-      <PurplePlanet position={[15, 4.2, -22]} scale={3} rotationSpeed={0.05} />
+      <group visible={!deep}>
+        <Saturn position={[-13, 5, -26]} scale={5.5} />
+        <PurplePlanet position={[15, 4.2, -22]} scale={3} rotationSpeed={0.05} />
+      </group>
 
-      <Ocean />
+      <Ocean cheap={deep} />
       <Sparkles count={90} scale={[34, 0.25, 34]} position={[0, 0.08, 0]} size={1.6} speed={0.25} opacity={0.7} color="#bfe9ff" />
 
       {ISLETS.map((it) => (
-        <group key={it.rim}>
+        <group key={it.rim} visible={!deep || it.at[0] === 1.2}>
           <Islet position={it.at} radius={it.radius} rim={it.rim} />
           <ShoreRipples at={it.at} radius={it.radius} color={it.rim} />
         </group>
       ))}
 
-      <Path from={[-3.4, 0.04, 0.2]} to={[-1.6, 0.04, -3.2]} color="#7dd3fc" />
-      <Path from={[1.9, 0.04, -3.1]} to={[4.2, 0.04, -1.4]} color="#86efac" />
-      <Path from={[4.6, 0.04, 2.4]} to={[3.2, 0.04, 3.6]} color="#f9a8d4" />
-      <Path from={[-0.9, 0.04, 3.4]} to={[-3.9, 0.04, 2.4]} color="#c4b5fd" />
+      <group visible={!deep}>
+        <Path from={[-3.4, 0.04, 0.2]} to={[-1.6, 0.04, -3.2]} color="#7dd3fc" />
+        <Path from={[1.9, 0.04, -3.1]} to={[4.2, 0.04, -1.4]} color="#86efac" />
+        <Path from={[4.6, 0.04, 2.4]} to={[3.2, 0.04, 3.6]} color="#f9a8d4" />
+        <Path from={[-0.9, 0.04, 3.4]} to={[-3.9, 0.04, 2.4]} color="#c4b5fd" />
+      </group>
 
-      <Place id="about" label="Маяк · обо мне" active={active === "about"} at={[-5.2, 4.4, 1]}>
+      <Place id="about" label="Маяк · обо мне" active={active === "about"} at={[-5.2, 4.4, 1]} visible={!deep}>
         <Lighthouse position={[-5.2, TOP + 1.25, 1]} />
       </Place>
-      <Place id="projects" label="Обсерватория · проекты" active={active === "projects"} at={[0, 5.2, -4.5]}>
+      <Place id="projects" label="Обсерватория · проекты" active={active === "projects"} at={[0, 5.2, -4.5]} visible={!deep}>
         <Observatory position={[0, TOP + 1.1, -4.5]} />
       </Place>
-      <Place id="now" label="Станция · в работе" active={active === "now"} at={[5.4, 3.2, 0.4]}>
+      <Place id="now" label="Станция · в работе" active={active === "now"} at={[5.4, 3.2, 0.4]} visible={!deep}>
         <RegretRecyclingStation
           position={[5.4, TOP + 0.6, 0.4]}
           direction={lift}
@@ -722,13 +763,30 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
             onFocus(true);
           }}
           onPanelFocus={inside ? () => onFocus(true) : undefined}
-          interior={<CalmInterior mood={mood} lit={inside} onEnter={active === "contact" && !inside ? onEnter : undefined} />}
+          switches={switches}
+          switchLabels={SWITCH_LABELS}
+          onSwitch={(i) => {
+            if (!inside) return;
+            onSwitch(i);
+            onFocus(true);
+          }}
+          sway={switches[2]}
+          interior={
+            <CalmInterior
+              mood={mood}
+              lit={inside}
+              neon={switches[0]}
+              strip={switches[1]}
+              onEnter={active === "contact" && !inside ? onEnter : undefined}
+            />
+          }
         />
       </Place>
 
-      <CameraRig onSection={onSection} inspect={inspect} inside={inside} focus={focus} onFocusExit={() => onFocus(false)} />
+      <CameraRig onSection={onSection} inspect={inspect} inside={inside} focus={focus} onFocusExit={() => onFocus(false)} onDeep={setDeep} />
 
       <EffectComposer multisampling={0}>
+        <SMAA />
         <Bloom mipmapBlur intensity={1.15} luminanceThreshold={0.55} luminanceSmoothing={0.25} radius={0.75} />
         <Vignette offset={0.22} darkness={0.78} />
       </EffectComposer>

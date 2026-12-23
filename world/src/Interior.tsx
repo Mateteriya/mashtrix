@@ -53,7 +53,7 @@ function getSpill() {
   return spillTexture;
 }
 
-function useLife(mode: Mode, party: boolean, hover: boolean) {
+function useLife(mode: Mode, party: boolean, hover: boolean, power = true) {
   const level = useRef(1);
   const seed = useMemo(() => Math.random() * 100, []);
   return (time: number, dt: number) => {
@@ -66,6 +66,7 @@ function useLife(mode: Mode, party: boolean, hover: boolean) {
     if (mode === "fire") goal = 0.82 + 0.1 * Math.sin(time * 9 + seed) + 0.08 * Math.sin(time * 23.7 + seed);
     if (party) goal *= 0.55 + 0.45 * Math.abs(Math.sin(time * 3 + seed));
     if (hover) goal *= 1.3;
+    if (!power) goal = 0.05;
     level.current += (goal - level.current) * Math.min(1, dt * (mode === "flicker" ? 30 : 8));
     return level.current;
   };
@@ -94,8 +95,8 @@ function hoverHandlers(set: (v: boolean) => void, clickable: boolean) {
 
 const chrome = <meshStandardMaterial color="#e4e0f0" emissive="#3a3650" emissiveIntensity={0.6} metalness={0.45} roughness={0.25} />;
 
-function Standoffs({ w, h, depth }: { w: number; h: number; depth: number }) {
-  const at: [number, number][] = [[-w / 2, h / 2], [w / 2, h / 2], [-w / 2, -h / 2], [w / 2, -h / 2]];
+function Standoffs({ w, h, depth, at: points }: { w: number; h: number; depth: number; at?: [number, number][] }) {
+  const at: [number, number][] = points ?? [[-w / 2, h / 2], [w / 2, h / 2], [-w / 2, -h / 2], [w / 2, -h / 2]];
   return (
     <>
       {at.map(([x, y], i) => (
@@ -162,12 +163,13 @@ interface SignProps {
   party?: boolean;
   spacing?: number;
   extra?: (bounds: { w: number; h: number }, color: THREE.Color, level: React.MutableRefObject<number>) => ReactNode;
+  power?: boolean;
 }
 
-function NeonSign({ text, font, size, color, position, rotationY, href, mode = "steady", mount = "acrylic", frame = false, party = false, spacing = 0, extra }: SignProps) {
+function NeonSign({ text, font, size, color, position, rotationY, href, mode = "steady", mount = "acrylic", frame = false, party = false, spacing = 0, extra, power = true }: SignProps) {
   const [hover, setHover] = useState(false);
   const [bounds, setBounds] = useState({ w: size * text.length * 0.6, h: size });
-  const life = useLife(mode, party, hover);
+  const life = useLife(mode, party, hover, power);
   const level = useRef(1);
   const core = useMemo(() => new THREE.Color(), []);
   const base = useMemo(() => tint(color, 0.28), [color]);
@@ -198,7 +200,7 @@ function NeonSign({ text, font, size, color, position, rotationY, href, mode = "
       {mount === "acrylic" && (
         <>
           <RoundedBox args={[padW, padH, 0.005]} radius={0.0024} smoothness={3} position-z={lift - 0.006}>
-            <meshPhysicalMaterial color="#e8e4ff" transparent opacity={0.16} roughness={0.06} metalness={0} clearcoat={1} clearcoatRoughness={0.05} depthWrite={false} />
+            <meshStandardMaterial color="#e8e4ff" transparent opacity={0.1} roughness={0.75} metalness={0} depthWrite={false} />
           </RoundedBox>
           <Standoffs w={padW - 0.024} h={padH - 0.02} depth={lift - 0.008} />
         </>
@@ -211,7 +213,18 @@ function NeonSign({ text, font, size, color, position, rotationY, href, mode = "
           <Standoffs w={padW - 0.03} h={padH - 0.026} depth={lift - 0.015} />
         </>
       )}
-      {mount === "raw" && <Standoffs w={bounds.w * 0.7} h={0} depth={lift - 0.002} />}
+      {mount === "raw" && (
+        <Standoffs
+          w={0}
+          h={0}
+          depth={lift - 0.002}
+          at={
+            frame
+              ? [[-(bounds.w + size * 0.55) / 2, 0], [(bounds.w + size * 0.55) / 2, 0]]
+              : [[-(bounds.w / 2 + size * 0.32), 0], [bounds.w / 2 + size * 0.32, 0]]
+          }
+        />
+      )}
 
       <Text
         font={font}
@@ -295,7 +308,6 @@ function MailBox({ position, party }: { position: Vec3; party: boolean }) {
   const level = useRef(1);
   const body = useRef<THREE.Group>(null);
   const flap = useRef<THREE.Group>(null);
-  const card = useRef<THREE.Group>(null);
   const badge = useRef<THREE.Mesh>(null);
   const badgeMat = useRef<THREE.MeshBasicMaterial>(null);
   const spill = useRef<THREE.MeshBasicMaterial>(null);
@@ -325,7 +337,6 @@ function MailBox({ position, party }: { position: Vec3; party: boolean }) {
       body.current.rotation.y = Math.sin(t * 0.6) * 0.08;
     }
     if (flap.current) flap.current.rotation.x += ((hover ? -2.5 : 0) - flap.current.rotation.x) * k;
-    if (card.current) card.current.position.y += ((hover ? 0.06 : 0) - card.current.position.y) * k;
     const pulse = 0.5 + 0.5 * Math.sin(t * 4);
     badge.current?.scale.setScalar(1 + pulse * 0.18);
     badgeMat.current?.color.setRGB(2.4 + pulse, 0.25 + pulse * 0.2, 0.45);
@@ -343,24 +354,18 @@ function MailBox({ position, party }: { position: Vec3; party: boolean }) {
 
       <group ref={body} position-z={0.05}>
         <RoundedBox args={[W, H, 0.008]} radius={0.003} smoothness={3}>
-          <meshPhysicalMaterial color="#231833" roughness={0.3} metalness={0.2} clearcoat={0.8} />
+          <meshStandardMaterial color="#231833" roughness={0.55} metalness={0.2} />
         </RoundedBox>
         <group position-z={0.0045}>
           <Tube curve={edge} color={gold} level={level} radius={0.0028} segments={80} />
           <Tube curve={folds} color={gold} level={level} radius={0.0022} segments={40} />
         </group>
-        <group ref={card} position-z={-0.001}>
-          <mesh position-y={0.01}>
-            <planeGeometry args={[W * 0.82, H * 0.8]} />
-            <meshStandardMaterial color="#f4ecff" emissive="#b9a6ff" emissiveIntensity={0.25} roughness={0.7} />
-          </mesh>
-          <Text font={manrope} fontSize={0.04} position={[0, 0.02, 0.002]} anchorX="center" anchorY="middle" material={atMat}>
-            @
-          </Text>
-        </group>
+        <Text font={manrope} fontSize={0.034} position={[0, 0.026, 0.0046]} anchorX="center" anchorY="middle" material={atMat} outlineWidth={0.002} outlineBlur={0.008} outlineColor="#b48cff" outlineOpacity={0.6}>
+          @
+        </Text>
         <group ref={flap} position={[0, H / 2, 0.0055]}>
           <mesh geometry={flapGeo}>
-            <meshPhysicalMaterial color="#2c1f40" roughness={0.3} metalness={0.2} clearcoat={0.8} side={THREE.DoubleSide} />
+            <meshStandardMaterial color="#2c1f40" roughness={0.55} metalness={0.2} side={THREE.DoubleSide} />
           </mesh>
           <group position-z={0.002}>
             <Tube curve={flapEdge} color={gold} level={level} radius={0.0024} segments={40} />
@@ -376,203 +381,11 @@ function MailBox({ position, party }: { position: Vec3; party: boolean }) {
         <meshStandardMaterial color="#c9a25a" emissive="#6a4614" emissiveIntensity={0.9} metalness={0.5} roughness={0.3} />
       </RoundedBox>
       <RoundedBox args={[0.266, 0.034, 0.006]} radius={0.002} smoothness={3} position={[0, -0.075, 0.0125]}>
-        <meshPhysicalMaterial color="#120c1c" roughness={0.15} clearcoat={1} />
+        <meshStandardMaterial color="#120c1c" roughness={0.5} />
       </RoundedBox>
       <Text font={manrope} fontSize={0.019} position={[0, -0.075, 0.0165]} anchorX="center" anchorY="middle" material={emailMat}>
         {email}
       </Text>
-    </group>
-  );
-}
-
-const WINDOW_SHADER = {
-  vertex: `
-    uniform mat4 uToLocal;
-    varying vec2 vUv;
-    varying vec3 vLocal;
-    void main() {
-      vUv = uv;
-      vec4 w = modelMatrix * vec4(position, 1.0);
-      vLocal = (uToLocal * w).xyz;
-      gl_Position = projectionMatrix * viewMatrix * w;
-    }`,
-  fragment: `
-    uniform sampler2D map;
-    uniform float uOpacity;
-    uniform float uBright;
-    varying vec2 vUv;
-    varying vec3 vLocal;
-    void main() {
-      vec2 p = vLocal.xz;
-      bool inL = abs(p.x + 0.42) < 0.255 && abs(p.y) < 0.205;
-      bool inR = abs(p.x - 0.42) < 0.255 && abs(p.y) < 0.205;
-      if (!(inL || inR)) discard;
-      vec4 c = texture2D(map, vUv);
-      gl_FragColor = vec4(c.rgb * uBright, c.a * uOpacity);
-      #include <colorspace_fragment>
-    }`,
-};
-
-function drawTexture(size: [number, number], draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void) {
-  const c = document.createElement("canvas");
-  [c.width, c.height] = size;
-  draw(c.getContext("2d")!, c.width, c.height);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-const SKY_OBJECTS = [
-  {
-    key: "saturn",
-    size: [0.2, 0.12] as [number, number],
-    from: [-0.75, -0.12] as [number, number],
-    to: [-0.05, 0.12] as [number, number],
-    period: 26,
-    travel: 16,
-    offset: 2,
-    bright: 1.4,
-    texture: () =>
-      drawTexture([512, 300], (ctx, w, h) => {
-        const cx = w / 2, cy = h / 2;
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(-0.25);
-        ctx.strokeStyle = "rgba(236,200,140,0.85)";
-        ctx.lineWidth = 18;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 220, 56, 0, Math.PI, Math.PI * 2);
-        ctx.stroke();
-        const g = ctx.createRadialGradient(-30, -40, 10, 0, 0, 110);
-        g.addColorStop(0, "#ffe7b0");
-        g.addColorStop(0.6, "#d9a35b");
-        g.addColorStop(1, "#7a4a22");
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(0, 0, 105, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 0.25;
-        ctx.fillStyle = "#7a4a22";
-        for (const y of [-40, -8, 26, 58]) ctx.fillRect(-105, y, 210, 10);
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = "rgba(246,214,160,0.95)";
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 220, 56, 0, 0, Math.PI);
-        ctx.stroke();
-        ctx.restore();
-      }),
-  },
-  {
-    key: "violet",
-    size: [0.12, 0.12] as [number, number],
-    from: [0.78, 0.16] as [number, number],
-    to: [0.08, -0.14] as [number, number],
-    period: 31,
-    travel: 19,
-    offset: 12,
-    bright: 1.5,
-    texture: () =>
-      drawTexture([256, 256], (ctx) => {
-        const glow = ctx.createRadialGradient(128, 128, 70, 128, 128, 128);
-        glow.addColorStop(0, "rgba(190,120,255,0.6)");
-        glow.addColorStop(1, "rgba(190,120,255,0)");
-        ctx.fillStyle = glow;
-        ctx.fillRect(0, 0, 256, 256);
-        const g = ctx.createRadialGradient(100, 96, 8, 128, 128, 84);
-        g.addColorStop(0, "#f0d2ff");
-        g.addColorStop(0.5, "#a35cff");
-        g.addColorStop(1, "#3b137a");
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(128, 128, 80, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "rgba(60,20,110,0.35)";
-        for (const [x, y, r] of [[150, 110, 12], [110, 160, 9], [160, 160, 7]]) {
-          ctx.beginPath();
-          ctx.arc(x, y, r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }),
-  },
-  {
-    key: "comet",
-    size: [0.22, 0.05] as [number, number],
-    from: [-0.85, 0.16] as [number, number],
-    to: [0.85, -0.1] as [number, number],
-    period: 11,
-    travel: 3.2,
-    offset: 5,
-    bright: 2.4,
-    texture: () =>
-      drawTexture([512, 120], (ctx, w, h) => {
-        const g = ctx.createLinearGradient(0, 0, w, 0);
-        g.addColorStop(0, "rgba(120,200,255,0)");
-        g.addColorStop(0.75, "rgba(170,225,255,0.55)");
-        g.addColorStop(1, "rgba(230,245,255,1)");
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.moveTo(0, h / 2);
-        ctx.lineTo(w - 40, h / 2 - 18);
-        ctx.lineTo(w - 40, h / 2 + 18);
-        ctx.closePath();
-        ctx.fill();
-        const head = ctx.createRadialGradient(w - 40, h / 2, 0, w - 40, h / 2, 40);
-        head.addColorStop(0, "rgba(255,255,255,1)");
-        head.addColorStop(0.4, "rgba(190,230,255,0.8)");
-        head.addColorStop(1, "rgba(150,210,255,0)");
-        ctx.fillStyle = head;
-        ctx.fillRect(w - 80, 0, 80, h);
-      }),
-  },
-];
-
-function CeilingSky() {
-  const root = useRef<THREE.Group>(null);
-  const toLocal = useMemo(() => ({ value: new THREE.Matrix4() }), []);
-  const items = useMemo(
-    () =>
-      SKY_OBJECTS.map((o) => ({
-        ...o,
-        material: new THREE.ShaderMaterial({
-          uniforms: { map: { value: o.texture() }, uOpacity: { value: 0 }, uBright: { value: o.bright }, uToLocal: toLocal },
-          vertexShader: WINDOW_SHADER.vertex,
-          fragmentShader: WINDOW_SHADER.fragment,
-          transparent: true,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-        }),
-        angle: Math.atan2(o.to[1] - o.from[1], o.to[0] - o.from[0]),
-      })),
-    [toLocal],
-  );
-  const meshes = useRef<(THREE.Mesh | null)[]>([]);
-  useFrame(({ clock }) => {
-    if (!root.current) return;
-    toLocal.value.copy(root.current.matrixWorld).invert();
-    const t = clock.elapsedTime;
-    items.forEach((o, i) => {
-      const m = meshes.current[i];
-      if (!m) return;
-      const p = ((t + o.offset) % o.period) / o.travel;
-      const visible = p <= 1;
-      o.material.uniforms.uOpacity.value = visible ? Math.min(1, Math.sin(Math.PI * p) * 3) : 0;
-      m.visible = visible;
-      m.position.set(THREE.MathUtils.lerp(o.from[0], o.to[0], p), 0.6318, THREE.MathUtils.lerp(o.from[1], o.to[1], p));
-    });
-  });
-  return (
-    <group ref={root}>
-      {items.map((o, i) => (
-        <mesh
-          key={o.key}
-          ref={(m) => { meshes.current[i] = m; }}
-          material={o.material}
-          rotation={[Math.PI / 2, 0, o.key === "comet" ? o.angle : 0]}
-          renderOrder={14}
-        >
-          <planeGeometry args={o.size} />
-        </mesh>
-      ))}
     </group>
   );
 }
@@ -666,9 +479,33 @@ interface CalmInteriorProps {
   mood: number;
   lit: boolean;
   onEnter?: () => void;
+  neon?: boolean;
+  strip?: boolean;
 }
 
-export function CalmInterior({ mood, lit, onEnter }: CalmInteriorProps) {
+function FloorStrip({ on, mood }: { on: boolean; mood: Mood | null }) {
+  const curve = useMemo(() => roundedRect(1.6, 1.6, 0.06), []);
+  const geo = useMemo(() => new THREE.TubeGeometry(curve, 200, 0.006, 8, true), [curve]);
+  const mat = useRef<THREE.MeshBasicMaterial>(null);
+  const level = useRef(on ? 1 : 0);
+  const goal = useMemo(() => new THREE.Color(), []);
+  useFrame(({ clock }, dt) => {
+    level.current += ((on ? 1 : 0) - level.current) * Math.min(1, dt * 4);
+    if (!mat.current) return;
+    const m = mood ?? MOODS[1];
+    if (m.party) goal.setHSL((clock.elapsedTime * 0.12) % 1, 0.9, 0.6);
+    else goal.set(m.key);
+    mat.current.color.copy(goal).multiplyScalar(1.6 * level.current);
+    mat.current.visible = level.current > 0.01;
+  });
+  return (
+    <mesh geometry={geo} position-y={-0.572} rotation-x={-Math.PI / 2}>
+      <meshBasicMaterial ref={mat} toneMapped={false} />
+    </mesh>
+  );
+}
+
+export function CalmInterior({ mood, lit, onEnter, neon = true, strip = true }: CalmInteriorProps) {
   const m = mood >= 0 ? MOODS[mood] ?? MOODS[0] : null;
   const party = !!m?.party;
   const L = Math.PI / 2;
@@ -677,13 +514,12 @@ export function CalmInterior({ mood, lit, onEnter }: CalmInteriorProps) {
     <group>
       <RoomLights mood={m} on={lit} />
       <FrontWall />
-      <CeilingSky />
       <object3D ref={(o) => { ANCHORS.panel = o; }} position={[0, -0.24, -0.6]} />
       {onEnter && <DoorHit onEnter={onEnter} />}
 
-      <NeonSign text="DREAMROOM" font={monoton} size={0.1} color="#b46bff" position={[-WALL, 0.43, 0]} rotationY={L} mode="breathe" mount="acrylic" party={party} spacing={0.04} />
-      <NeonSign text="wantom." font={pacifico} size={0.075} color="#ff7fa8" position={[-WALL, -0.3, 0.36]} rotationY={L} mount="raw" party={party} />
-      <NeonSign text="Огненная Лошадь" font={unboundedCyr} size={0.036} color="#ff6a2b" position={[-WALL, -0.3, -0.33]} rotationY={L} mode="fire" mount="plate" party={party} />
+      <NeonSign text="DREAMROOM" font={monoton} size={0.1} color="#b46bff" position={[-WALL, 0.43, 0]} rotationY={L} mode="breathe" mount="acrylic" party={party} power={neon} spacing={0.04} />
+      <NeonSign text="wantom." font={pacifico} size={0.075} color="#ff7fa8" position={[-WALL, -0.3, 0.36]} rotationY={L} mount="raw" party={party} power={neon} />
+      <NeonSign text="Огненная Лошадь" font={unboundedCyr} size={0.036} color="#ff6a2b" position={[-WALL, -0.3, -0.33]} rotationY={L} mode="fire" mount="plate" party={party} power={neon} />
 
       <NeonSign
         text="GitHub"
@@ -695,7 +531,7 @@ export function CalmInterior({ mood, lit, onEnter }: CalmInteriorProps) {
         href={URLS.github}
         mount="raw"
         frame
-        party={party}
+        party={party} power={neon}
         spacing={0.06}
       />
       <NeonSign
@@ -708,7 +544,7 @@ export function CalmInterior({ mood, lit, onEnter }: CalmInteriorProps) {
         href={URLS.updown}
         mode="flicker"
         mount="plate"
-        party={party}
+        party={party} power={neon}
         extra={(b, _c, level) => (
           <>
             <Chevron x={-b.w / 2 - 0.035} up color="#3dff8f" level={level} />
@@ -716,7 +552,7 @@ export function CalmInterior({ mood, lit, onEnter }: CalmInteriorProps) {
           </>
         )}
       />
-      <NeonSign text="Mult-terra" font={comfortaa} size={0.058} color="#ff74d4" position={[WALL, -0.3, 0.34]} rotationY={R} href={URLS.mult} mount="acrylic" party={party} />
+      <NeonSign text="Mult-terra" font={comfortaa} size={0.058} color="#ff74d4" position={[WALL, -0.3, 0.34]} rotationY={R} href={URLS.mult} mount="acrylic" party={party} power={neon} />
 
       <NeonSign
         text="Cosmos of Hopes"
@@ -727,11 +563,11 @@ export function CalmInterior({ mood, lit, onEnter }: CalmInteriorProps) {
         rotationY={Math.PI}
         href={URLS.cosmos}
         mount="raw"
-        party={party}
+        party={party} power={neon}
         extra={(b) => (
           <>
-            <Twinkle at={[-b.w / 2 - 0.02, b.h / 2]} color="#cfe3ff" />
-            <Twinkle at={[b.w / 2 + 0.015, -b.h / 3]} color="#cfe3ff" />
+            <Twinkle at={[-b.w / 2 - 0.05, b.h / 2]} color="#cfe3ff" />
+            <Twinkle at={[b.w / 2 + 0.05, -b.h / 3]} color="#cfe3ff" />
           </>
         )}
       />
@@ -744,11 +580,12 @@ export function CalmInterior({ mood, lit, onEnter }: CalmInteriorProps) {
         rotationY={Math.PI}
         href={URLS.protext}
         mount="plate"
-        party={party}
+        party={party} power={neon}
         extra={(b, c, level) => <Cursor x={b.w / 2 + 0.018} color={c} level={level} />}
       />
 
       <MailBox position={[-0.64, 0.33, -WALL]} party={party} />
+      <FloorStrip on={strip} mood={m} />
     </group>
   );
 }

@@ -1,9 +1,10 @@
 import { Fragment, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Canvas } from "@react-three/fiber";
-import { Scroll, ScrollControls, useProgress } from "@react-three/drei";
+import { PerformanceMonitor, Scroll, ScrollControls, useProgress } from "@react-three/drei";
 import World, { goToSection } from "./World";
 import { IS_OPEN, SECTIONS, type Lift } from "./sections";
 import type { EscalatorDirection } from "./buildings/RegretRecyclingStation";
+import { ControlsBar } from "./Controls";
 import { MOODS } from "./Interior";
 
 const NAV: Record<string, string> = {
@@ -13,6 +14,8 @@ const NAV: Record<string, string> = {
   now: "в работе",
   contact: "связь",
 };
+
+const MAX_DPR = Math.min(1.5, window.devicePixelRatio || 1);
 
 const external = (href: string) => (href.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : {});
 
@@ -132,6 +135,8 @@ export default function App() {
   const [inside, setInside] = useState(false);
   const [mood, setMood] = useState(0);
   const [focus, setFocus] = useState(false);
+  const [switches, setSwitches] = useState([true, true, true]);
+  const [dpr, setDpr] = useState(() => Math.min(1.25, MAX_DPR));
   const active = SECTIONS[index]?.id ?? "intro";
   const enter = () => {
     setInspect(false);
@@ -159,7 +164,14 @@ export default function App() {
   const moodName = mood >= 0 ? MOODS[mood].name : "выключен";
   return (
     <>
-      <Canvas dpr={[1, 1.75]} camera={{ position: [0, 11, 20], fov: 42, near: 0.1, far: 200 }} gl={{ antialias: true, powerPreference: "high-performance" }}>
+      <Canvas dpr={dpr} camera={{ position: [0, 11, 20], fov: 42, near: 0.1, far: 200 }} gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}>
+        <PerformanceMonitor
+          ms={1500}
+          iterations={6}
+          bounds={() => [40, 1000]}
+          flipflops={Infinity}
+          onDecline={() => setDpr((d) => Math.max(1, d - 0.25))}
+        />
         <Suspense fallback={null}>
           <ScrollControls pages={SECTIONS.length} damping={0.22}>
             <World
@@ -174,6 +186,8 @@ export default function App() {
               focus={focus}
               onFocus={setFocus}
               onEnter={enter}
+              switches={switches}
+              onSwitch={(i) => setSwitches((s) => s.map((v, j) => (j === i ? !v : v)))}
             />
             <Scroll html style={{ width: "100vw" }}>
               <Panels lift={lift} onLift={setLift} inspect={inspect || inside} onInspect={() => setInspect(true)} onEnter={enter} />
@@ -201,31 +215,13 @@ export default function App() {
         </nav>
       </header>
       {inspect && (
-        <div className="inspect-bar">
-          <span>
-            <b>Тяните — облететь, колесо или щипок — ближе</b>
-            <small>Стрелки тоже вращают. Кнопки на зданиях нажимаются по-настоящему</small>
-          </span>
-          <button onClick={() => setInspect(false)}>Вернуть описание</button>
-        </div>
+        <ControlsBar mode="inspect" title="Свободный облёт" note="Кнопки на зданиях нажимаются по-настоящему" action="Вернуть описание" onAction={() => setInspect(false)} />
       )}
       {inside && !focus && (
-        <div className="inspect-bar">
-          <span>
-            <b>Вы внутри Острова спокойствия · свет: {moodName}</b>
-            <small>Тяните — оглядеться. WASD, стрелки или колесо — ходить. Нажмите на пульт над кроватью, чтобы подойти к нему. Вывески и конверт кликаются</small>
-          </span>
-          <button onClick={() => setInside(false)}>Выйти наружу</button>
-        </div>
+        <ControlsBar mode="inside" title={`Остров спокойствия · свет: ${moodName}`} note="Пульт над кроватью, вывески и конверт кликаются" action="Выйти наружу" onAction={() => setInside(false)} />
       )}
       {inside && focus && (
-        <div className="inspect-bar">
-          <span>
-            <b>Пульт · свет: {moodName}</b>
-            <small>Каждая кнопка включает свой свет. Нажмите горящую кнопку ещё раз — свет погаснет, останется только неон</small>
-          </span>
-          <button onClick={() => setFocus(false)}>Отойти</button>
-        </div>
+        <ControlsBar mode="focus" title={`Пульт · свет: ${moodName}`} action="Отойти" onAction={() => setFocus(false)} />
       )}
       <Loader />
     </>
