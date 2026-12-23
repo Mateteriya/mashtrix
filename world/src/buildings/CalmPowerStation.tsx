@@ -383,11 +383,11 @@ const PanelButton = React.memo(function PanelButton({ x, r, tone, on, label, gly
       <group position-z={pop}>
         <mesh rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[r * 0.9, r * 0.9, 0.008, 32]} />
-          <meshStandardMaterial color={tone} emissive={tone} emissiveIntensity={on ? 1.25 : hover ? 1.0 : 0.55} metalness={0.1} roughness={0.35} toneMapped={!on} />
+          <meshStandardMaterial color={tone} emissive={tone} emissiveIntensity={on ? 1.7 : hover ? 1.25 : 0.9} metalness={0.1} roughness={0.35} toneMapped={false} />
         </mesh>
         <mesh position-z={0.004} scale={[1, 1, 0.35]}>
           <sphereGeometry args={[r * 0.88, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
-          <meshStandardMaterial color={tone} emissive={tone} emissiveIntensity={on ? 1.4 : hover ? 1.15 : 0.7} metalness={0.1} roughness={0.2} toneMapped={!on} />
+          <meshStandardMaterial color={tone} emissive={tone} emissiveIntensity={on ? 1.9 : hover ? 1.4 : 1.0} metalness={0.1} roughness={0.2} toneMapped={false} />
         </mesh>
       </group>
       <mesh position={[0, -0.018, 0.014]}>

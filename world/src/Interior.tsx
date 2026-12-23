@@ -23,12 +23,12 @@ export interface Mood {
 }
 
 export const MOODS: Mood[] = [
-  { name: "Сумерки", key: "#ffb86b", fill: "#7c3aed" },
-  { name: "Аметист", key: "#c084fc", fill: "#4c1d95" },
-  { name: "Лагуна", key: "#5eead4", fill: "#1e3a8a" },
-  { name: "Фламинго", key: "#f9a8d4", fill: "#9d174d" },
-  { name: "Глубина", key: "#60a5fa", fill: "#0b1446" },
-  { name: "Праздник", key: "#ff6ad5", fill: "#6d28d9", party: true },
+  { name: "Сумерки", key: "#ff9a3c", fill: "#7c3aed" },
+  { name: "Аметист", key: "#b45cff", fill: "#5b21b6" },
+  { name: "Лагуна", key: "#22e6c4", fill: "#1e40af" },
+  { name: "Фламинго", key: "#ff5fb0", fill: "#be185d" },
+  { name: "Глубина", key: "#3d8bff", fill: "#122080" },
+  { name: "Праздник", key: "#ff47d1", fill: "#7c3aed", party: true },
 ];
 
 export const ANCHORS: { panel: THREE.Object3D | null; room: THREE.Object3D | null } = { panel: null, room: null };
@@ -473,15 +473,15 @@ function RoomLights({ mood, on }: { mood: Mood | null; on: boolean }) {
     goalKey.set(m.key);
     goalFill.set(m.fill);
     if (m.party) {
-      goalKey.setHSL((clock.elapsedTime * 0.12) % 1, 0.8, 0.65);
-      goalFill.setHSL((clock.elapsedTime * 0.12 + 0.45) % 1, 0.8, 0.45);
+      goalKey.setHSL((clock.elapsedTime * 0.12) % 1, 0.95, 0.6);
+      goalFill.setHSL((clock.elapsedTime * 0.12 + 0.45) % 1, 0.9, 0.45);
     }
     const k = Math.min(1, dt * 3);
     key.current?.color.lerp(goalKey, k);
     fill.current?.color.lerp(goalFill, k);
     const lit = on && mood !== null;
-    if (key.current) key.current.intensity += ((lit ? 1.1 : 0) - key.current.intensity) * k;
-    if (fill.current) fill.current.intensity += ((lit ? 0.7 : on ? 0.12 : 0) - fill.current.intensity) * k;
+    if (key.current) key.current.intensity += ((lit ? 1.7 : 0) - key.current.intensity) * k;
+    if (fill.current) fill.current.intensity += ((lit ? 1.1 : on ? 0.12 : 0) - fill.current.intensity) * k;
   });
   return (
     <>
