@@ -225,9 +225,9 @@ function DoorPortal({ bottom, outerZ, innerZ, outerMaterial }: { bottom: number;
 function BackWindowFrame({ r, y, z }: { r: number; y: number; z: number }) {
   const geos = useMemo(() => {
     const arch = new THREE.ExtrudeGeometry(bandShape(semicircle(r + 0.003), semicircle(r + 0.03)), {
-      depth: 0.004,
+      depth: 0.007,
       bevelEnabled: true,
-      bevelThickness: 0.002,
+      bevelThickness: 0.0025,
       bevelSize: 0.002,
       bevelSegments: 2,
       curveSegments: 1,
@@ -236,10 +236,10 @@ function BackWindowFrame({ r, y, z }: { r: number; y: number; z: number }) {
     return { arch, hub };
   }, [r]);
   const bar = 0.008;
-  const overGlass = 0.009;
+  const overGlass = 0.011;
   return (
     <group position={[0, y, z]}>
-      <mesh geometry={geos.arch} position-z={0.0025}>
+      <mesh geometry={geos.arch} position-z={0.003}>
         {frameMetal}
       </mesh>
       <mesh geometry={geos.hub} position-z={overGlass}>
@@ -251,8 +251,8 @@ function BackWindowFrame({ r, y, z }: { r: number; y: number; z: number }) {
           {frameMetal}
         </mesh>
       ))}
-      <mesh position={[0, -0.0105, 0.006]}>
-        <boxGeometry args={[r * 2 + 0.06, 0.014, 0.012]} />
+      <mesh position={[0, -0.0115, 0.0075]}>
+        <boxGeometry args={[r * 2 + 0.06, 0.016, 0.015]} />
         {frameMetal}
       </mesh>
     </group>
@@ -3224,12 +3224,8 @@ export default function CalmPowerStation({
               emissiveIntensity={active ? 0.35 : 0.22}
               transparent
               opacity={0.45}
-
-
+              depthWrite={false}
               side={THREE.DoubleSide}
-              polygonOffset
-              polygonOffsetFactor={-2}
-              polygonOffsetUnits={-2}
             />
           </mesh>
           <BackWindowFrame r={BACK_WINDOW_R} y={0.06} z={-baseDepth / 2 + 0.06} />
@@ -3248,7 +3244,7 @@ export default function CalmPowerStation({
             const curtainZ = interiorFrameZ + CURTAIN_FRAME_GAP;
             const tailZ = curtainZ - 0.008;
             const rodZ = interiorFrameZ + 0.008;
-            const rodForward = 0.007;
+            const rodForward = 0.011;
             const rodZVisible = rodZ + rodForward;
             const tailRaise = 0.012;
             const curtainCenterY = arcBottomY - backWindowCurtainHeight / 2 + tailRaise;
@@ -3781,12 +3777,8 @@ export default function CalmPowerStation({
               emissiveIntensity={0.24}
               transparent
               opacity={0.45}
-
-
+              depthWrite={false}
               side={THREE.DoubleSide}
-              polygonOffset
-              polygonOffsetFactor={-2}
-              polygonOffsetUnits={-2}
             />
           </mesh>
           <mesh position={[stainedGlassRightX, (baseHeight - foundationHeight) / 2 - 0.06 - 0.006, stainedGlassZ]} rotation={[Math.PI / 2, 0, 0]} renderOrder={12}>
@@ -3797,12 +3789,8 @@ export default function CalmPowerStation({
               emissiveIntensity={0.24}
               transparent
               opacity={0.45}
-
-
+              depthWrite={false}
               side={THREE.DoubleSide}
-              polygonOffset
-              polygonOffsetFactor={-2}
-              polygonOffsetUnits={-2}
             />
           </mesh>
         </group>
