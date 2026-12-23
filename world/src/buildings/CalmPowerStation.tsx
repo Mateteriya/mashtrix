@@ -156,6 +156,7 @@ interface CalmPowerStationProps {
 
 const frameMetal = <meshStandardMaterial color={0xcfa8ff} emissive={0x5b2f94} emissiveIntensity={0.45} metalness={0.5} roughness={0.32} />;
 const frameMatte = <meshStandardMaterial color={0xb893ee} emissive={0x4a2680} emissiveIntensity={0.3} metalness={0.12} roughness={0.68} />;
+const sillMatte = <meshLambertMaterial color={0x7d5fb0} emissive={0x5a3a92} emissiveIntensity={0.55} />;
 
 function doorContour(offset: number, bottom: number): THREE.Vector2[] {
   const w = DOOR_WIDTH / 2 + offset;
@@ -253,9 +254,10 @@ function BackWindowFrame({ r, y, z }: { r: number; y: number; z: number }) {
           {frameMatte}
         </mesh>
       ))}
-      <RoundedBox args={[r * 2 + 0.06, 0.016, 0.015]} radius={0.005} smoothness={3} position={[0, -0.0115, 0.0075]}>
-        {frameMatte}
-      </RoundedBox>
+      <mesh position={[0, -0.0185, 0.0075]}>
+        <boxGeometry args={[r * 2 + 0.04, 0.03, 0.015]} />
+        {sillMatte}
+      </mesh>
     </group>
   );
 }
@@ -3620,15 +3622,15 @@ export default function CalmPowerStation({
                 </RoundedBox>
                 <mesh visible={seeThrough} position={[0, 0, frontFaceZ + 0.0004]} renderOrder={12}>
                   <planeGeometry args={[panelW - 0.026, panelH - 0.022]} />
-                  <meshBasicMaterial color={0xb98cff} transparent opacity={0.55} toneMapped={false} />
+                  <meshBasicMaterial color={0x7f58b8} toneMapped={false} />
                 </mesh>
                 <mesh position={[0, 0, frontFaceZ + 0.0008]} renderOrder={12}>
                   <planeGeometry args={[panelW - 0.03, panelH - 0.03]} />
                   <meshStandardMaterial color={0x120a22} emissive={0x24123f} emissiveIntensity={0.6} metalness={0.2} roughness={0.55} />
                 </mesh>
                 <mesh visible={seeThrough} position={[PANEL_DIVIDER_X, -0.002, frontFaceZ + 0.0012]} renderOrder={13}>
-                  <planeGeometry args={[0.0016, panelH - 0.05]} />
-                  <meshBasicMaterial color={0xb98cff} transparent opacity={0.5} toneMapped={false} />
+                  <planeGeometry args={[0.003, panelH - 0.05]} />
+                  <meshBasicMaterial color={0x6a4c98} toneMapped={false} />
                 </mesh>
                 {Array.from({ length: nButtons }, (_, i) => (
                   <group key={`btn-${i}`} position-z={frontFaceZ + 0.001}>
