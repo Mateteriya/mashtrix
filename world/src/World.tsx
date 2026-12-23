@@ -12,7 +12,7 @@ import PurplePlanet from "./buildings/PurplePlanet";
 import { SECTIONS, type LiftItem, type Vec3 } from "./sections";
 import { ANCHORS, CalmInterior, GLANCE, GLANCE_POSES, MOODS, RoomSchema, requestGlance, resetGlances } from "./Interior";
 import { MOOD_GLYPHS, SWITCH_GLYPHS } from "./PanelGlyphs";
-import { SWAY } from "./swayState";
+import { swayAt } from "./swayState";
 
 const MOOD_COLORS = MOODS.map((m) => m.key);
 const MOOD_NAMES = MOODS.map((m) => m.name);
@@ -312,7 +312,7 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
       }
       const rd = ride.current;
       rd.weight += ((focus ? 0 : 1) - rd.weight) * (1 - Math.exp(-dt * 4));
-      rd.applied = SWAY.y * rd.weight;
+      rd.applied = swayAt(time) * rd.weight;
       camera.position.y += rd.applied;
       basePos.copy(camera.position);
       baseQuat.copy(camera.quaternion);

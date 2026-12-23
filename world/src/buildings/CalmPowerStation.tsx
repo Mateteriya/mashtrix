@@ -4,7 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { Html, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import { PanelGlyph, type GlyphKind } from '../PanelGlyphs';
-import { SWAY } from '../swayState';
+import { SWAY, SWAY_AMP, swayAt } from '../swayState';
 
 // ——— Ручей ———
 const STREAM_WIDTH = 0.95;
@@ -253,10 +253,9 @@ function BackWindowFrame({ r, y, z }: { r: number; y: number; z: number }) {
           {frameMatte}
         </mesh>
       ))}
-      <mesh position={[0, -0.0115, 0.0075]}>
-        <boxGeometry args={[r * 2 + 0.06, 0.016, 0.015]} />
+      <RoundedBox args={[r * 2 + 0.06, 0.016, 0.015]} radius={0.005} smoothness={3} position={[0, -0.0115, 0.0075]}>
         {frameMatte}
-      </mesh>
+      </RoundedBox>
     </group>
   );
 }
@@ -496,7 +495,7 @@ export default function CalmPowerStation({
   const baseHeight = 1.5 * level;
   const baseDepth = 1.8;
   const foundationHeight = 0.1;
-  const floatAmplitude = 0.04;
+  const floatAmplitude = SWAY_AMP;
   // Расчёт уровней (сетка y=0, группа на position[1]=baseHeight/2):
   // Ручей вокруг здания и вода под фундаментом — строго НА сетке (минимальный offset 0.002 выше для видимости).
   // Ножки здания при нижней точке парения касаются воды под фундаментом.
@@ -2066,8 +2065,8 @@ export default function CalmPowerStation({
     swayLevelRef.current += ((sway ? 1 : 0) - swayLevelRef.current) * 0.03;
     cosmicSkyMaterial.uniforms.time.value = time;
     if (floatRef.current) {
-      SWAY.y = Math.sin(time * 0.8) * floatAmplitude * swayLevelRef.current;
-      const newY = floatBaseY + SWAY.y;
+      SWAY.level = swayLevelRef.current;
+      const newY = floatBaseY + swayAt(time);
       const prevY = prevFloatYRef.current;
       prevFloatYRef.current = newY;
       floatRef.current.position.y = newY;
@@ -2416,12 +2415,6 @@ export default function CalmPowerStation({
       }
     }
 
-    // Лёгкое парение панели Центра Управления
-    if (panelFloatRef.current) {
-      const floatAmp = 0.006;
-      const floatSpeed = 1.1;
-      panelFloatRef.current.position.y = panelBaseYRef.current + Math.sin(time * floatSpeed) * floatAmp * swayLevelRef.current;
-    }
   });
 
   return (
@@ -3630,7 +3623,7 @@ export default function CalmPowerStation({
                   <meshBasicMaterial color={0xb98cff} transparent opacity={0.55} toneMapped={false} />
                 </mesh>
                 <mesh position={[0, 0, frontFaceZ + 0.0008]} renderOrder={12}>
-                  <planeGeometry args={[panelW - 0.03, panelH - 0.026]} />
+                  <planeGeometry args={[panelW - 0.03, panelH - 0.03]} />
                   <meshStandardMaterial color={0x120a22} emissive={0x24123f} emissiveIntensity={0.6} metalness={0.2} roughness={0.55} />
                 </mesh>
                 <mesh visible={seeThrough} position={[PANEL_DIVIDER_X, -0.002, frontFaceZ + 0.0012]} renderOrder={13}>
