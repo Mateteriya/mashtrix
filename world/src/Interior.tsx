@@ -43,19 +43,20 @@ export const GLANCE_POSES: Record<GlanceKind, { pos: Vec3; look: Vec3 }> = {
   strip: { pos: [0, 0.3, 0.45], look: [0, -0.58, -0.25] },
 };
 
-export const GLANCE: { kind: GlanceKind | null; start: number; seen: Set<string> } = { kind: null, start: 0, seen: new Set() };
+export const GLANCE: { kind: GlanceKind | null; start: number; duration: number; seen: Set<string> } = { kind: null, start: 0, duration: 2.1, seen: new Set() };
 
 export function resetGlances() {
   GLANCE.seen.clear();
   GLANCE.kind = null;
 }
 
-export function requestGlance(kind: GlanceKind, variant = "") {
+export function requestGlance(kind: GlanceKind, variant = "", duration = 2.1) {
   const key = `${kind}:${variant}`;
   if (GLANCE.seen.has(key)) return;
   GLANCE.seen.add(key);
   GLANCE.kind = kind;
   GLANCE.start = performance.now() / 1000;
+  GLANCE.duration = duration;
 }
 
 function tint(hex: string, toWhite: number) {
@@ -438,7 +439,7 @@ function DoorHit({ onEnter }: { onEnter: () => void }) {
     if (glow.current) glow.current.opacity += ((hover ? 0.55 : 0) - glow.current.opacity) * Math.min(1, dt * 8);
   });
   return (
-    <group position={[0, -0.13, 0.935]}>
+    <group position={[0, -0.03, 0.935]}>
       <mesh
         onClick={(e) => {
           e.stopPropagation();
@@ -446,15 +447,15 @@ function DoorHit({ onEnter }: { onEnter: () => void }) {
         }}
         {...hoverHandlers(setHover, true)}
       >
-        <planeGeometry args={[0.44, 0.5]} />
+        <planeGeometry args={[0.44, 0.66]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
       <mesh position-z={-0.03}>
-        <planeGeometry args={[0.5, 0.6]} />
+        <planeGeometry args={[0.5, 0.76]} />
         <meshBasicMaterial ref={glow} map={getSpill()} color="#ffcf8a" transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </mesh>
       {hover && (
-        <Html position={[0, -0.32, 0.02]} center distanceFactor={9} zIndexRange={[20, 10]} style={{ pointerEvents: "none" }}>
+        <Html position={[0, -0.42, 0.02]} center distanceFactor={9} zIndexRange={[20, 10]} style={{ pointerEvents: "none" }}>
           <div className="door-hint">войти</div>
         </Html>
       )}
@@ -501,10 +502,10 @@ function FrontWall() {
     s.lineTo(-0.84, 0.7);
     s.closePath();
     const hole = new THREE.Path();
-    hole.moveTo(-0.21, -0.37);
-    hole.lineTo(0.21, -0.37);
-    hole.lineTo(0.21, -0.1);
-    hole.absarc(0, -0.1, 0.21, 0, Math.PI, false);
+    hole.moveTo(-0.21, -0.36);
+    hole.lineTo(0.21, -0.36);
+    hole.lineTo(0.21, 0.1);
+    hole.absarc(0, 0.1, 0.21, 0, Math.PI, false);
     hole.closePath();
     s.holes.push(hole);
     return new THREE.ShapeGeometry(s, 24);

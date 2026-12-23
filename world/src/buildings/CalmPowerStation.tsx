@@ -158,7 +158,7 @@ const frameMetal = <meshStandardMaterial color={0xcfa8ff} emissive={0x5b2f94} em
 function doorContour(offset: number, bottom: number): THREE.Vector2[] {
   const w = DOOR_WIDTH / 2 + offset;
   const r = DOOR_ARCH_RADIUS + offset;
-  const archY = bottom + DOOR_HEIGHT - DOOR_ARCH_RADIUS;
+  const archY = bottom + DOOR_HEIGHT;
   const pts = [new THREE.Vector2(-w, bottom)];
   for (let i = 0; i <= 32; i++) {
     const a = Math.PI - (i / 32) * Math.PI;
@@ -187,7 +187,7 @@ const portalGlow = <meshBasicMaterial color={[2, 1.45, 0.75]} toneMapped={false}
 function DoorPortal({ bottom, outerZ, innerZ }: { bottom: number; outerZ: number; innerZ: number }) {
   const geos = useMemo(() => {
     const trimDepth = 0.014;
-    const reveal = new THREE.ExtrudeGeometry(bandShape(doorContour(0, bottom), doorContour(0.008, bottom)), { depth: outerZ - innerZ + 0.004, bevelEnabled: false, curveSegments: 1 });
+    const reveal = new THREE.ExtrudeGeometry(bandShape(doorContour(0, bottom), doorContour(0.008, bottom)), { depth: outerZ - innerZ - 0.014, bevelEnabled: false, curveSegments: 1 });
     const trim = new THREE.ExtrudeGeometry(bandShape(doorContour(0.002, bottom), doorContour(0.04, bottom)), {
       depth: trimDepth,
       bevelEnabled: true,
@@ -204,20 +204,14 @@ function DoorPortal({ bottom, outerZ, innerZ }: { bottom: number; outerZ: number
       <mesh geometry={geos.reveal} position-z={innerZ - 0.002}>
         {frameMetal}
       </mesh>
-      <mesh geometry={geos.trim} position-z={outerZ}>
+      <mesh geometry={geos.trim} position-z={innerZ - 0.004} rotation-y={Math.PI} scale-x={-1}>
         {frameMetal}
       </mesh>
-      <mesh geometry={geos.line} position-z={outerZ + geos.trimDepth + 0.0045}>
+      <mesh geometry={geos.line} position-z={innerZ - 0.004 - geos.trimDepth - 0.0045}>
         {portalGlow}
       </mesh>
-      <mesh geometry={geos.trim} position-z={innerZ} rotation-y={Math.PI} scale-x={-1}>
-        {frameMetal}
-      </mesh>
-      <mesh geometry={geos.line} position-z={innerZ - geos.trimDepth - 0.0045}>
-        {portalGlow}
-      </mesh>
-      <mesh position={[0, bottom + 0.005, (outerZ + innerZ) / 2]}>
-        <boxGeometry args={[DOOR_WIDTH + 0.02, 0.01, outerZ - innerZ + 0.03]} />
+      <mesh position={[0, bottom + 0.005, innerZ + 0.004]}>
+        <boxGeometry args={[DOOR_WIDTH + 0.02, 0.01, 0.04]} />
         {frameMetal}
       </mesh>
     </group>
@@ -227,44 +221,35 @@ function DoorPortal({ bottom, outerZ, innerZ }: { bottom: number; outerZ: number
 function BackWindowFrame({ r, y, z }: { r: number; y: number; z: number }) {
   const geos = useMemo(() => {
     const arch = new THREE.ExtrudeGeometry(bandShape(semicircle(r), semicircle(r + 0.03)), {
-      depth: 0.012,
+      depth: 0.006,
       bevelEnabled: true,
-      bevelThickness: 0.003,
-      bevelSize: 0.003,
+      bevelThickness: 0.002,
+      bevelSize: 0.002,
       bevelSegments: 2,
       curveSegments: 1,
     });
-    const hub = new THREE.ExtrudeGeometry(bandShape(semicircle(0.1), semicircle(0.112)), { depth: 0.01, bevelEnabled: false, curveSegments: 1 });
-    const line = new THREE.TubeGeometry(
-      new THREE.CatmullRomCurve3(semicircle(r + 0.015, 64).map((p) => new THREE.Vector3(p.x, p.y, 0))),
-      96,
-      0.002,
-      6,
-      false,
-    );
-    return { arch, hub, line };
+    const hub = new THREE.ExtrudeGeometry(bandShape(semicircle(0.1), semicircle(0.112)), { depth: 0.006, bevelEnabled: false, curveSegments: 1 });
+    return { arch, hub };
   }, [r]);
   const bar = 0.008;
+  const front = 0.012;
   return (
     <group position={[0, y, z]}>
-      <mesh geometry={geos.arch}>{frameMetal}</mesh>
-      <mesh geometry={geos.line} position-z={0.0175}>
-        {portalGlow}
+      <mesh geometry={geos.arch} position-z={front}>
+        {frameMetal}
       </mesh>
-      <mesh geometry={geos.hub}>{frameMetal}</mesh>
+      <mesh geometry={geos.hub} position-z={front}>
+        {frameMetal}
+      </mesh>
       {[Math.PI / 2, Math.PI / 4, (3 * Math.PI) / 4].map((a) => (
-        <mesh key={a} position={[Math.cos(a) * (0.112 + (r - 0.112) / 2), Math.sin(a) * (0.112 + (r - 0.112) / 2), 0.005]} rotation-z={a}>
-          <boxGeometry args={[r - 0.112, bar, 0.01]} />
+        <mesh key={a} position={[Math.cos(a) * (0.112 + (r - 0.112) / 2), Math.sin(a) * (0.112 + (r - 0.112) / 2), front + 0.003]} rotation-z={a}>
+          <boxGeometry args={[r - 0.114, bar, 0.006]} />
           {frameMetal}
         </mesh>
       ))}
-      <mesh position={[0, -0.007, 0.012]}>
-        <boxGeometry args={[r * 2 + 0.09, 0.014, 0.024]} />
+      <mesh position={[0, -0.009, 0.011]}>
+        <boxGeometry args={[r * 2 + 0.09, 0.014, 0.022]} />
         {frameMetal}
-      </mesh>
-      <mesh position={[0, -0.0005, 0.0245]}>
-        <boxGeometry args={[r * 2 + 0.07, 0.0018, 0.0018]} />
-        {portalGlow}
       </mesh>
     </group>
   );
@@ -3082,6 +3067,50 @@ export default function CalmPowerStation({
               </mesh>
             ))}
           </group>
+          {/* Рамка проёма — левый косяк */}
+          <mesh position={[
+            -DOOR_WIDTH / 2 - DOOR_FRAME_THICKNESS / 2,
+            doorLocalY,
+            baseDepth / 2 + DOOR_FRAME_DEPTH / 2
+          ]}>
+            <boxGeometry args={[DOOR_FRAME_THICKNESS, DOOR_HEIGHT, DOOR_FRAME_DEPTH]} />
+            <meshStandardMaterial
+              color={exteriorGolden}
+              emissive={exteriorGlow}
+              emissiveIntensity={active ? 0.4 : 0.25}
+              metalness={0.3}
+              roughness={0.6}
+            />
+          </mesh>
+          {/* Рамка проёма — правый косяк */}
+          <mesh position={[
+            DOOR_WIDTH / 2 + DOOR_FRAME_THICKNESS / 2,
+            doorLocalY,
+            baseDepth / 2 + DOOR_FRAME_DEPTH / 2
+          ]}>
+            <boxGeometry args={[DOOR_FRAME_THICKNESS, DOOR_HEIGHT, DOOR_FRAME_DEPTH]} />
+            <meshStandardMaterial
+              color={exteriorGolden}
+              emissive={exteriorGlow}
+              emissiveIntensity={active ? 0.4 : 0.25}
+              metalness={0.3}
+              roughness={0.6}
+            />
+          </mesh>
+          {/* Рамка проёма — арочная часть сверху */}
+          <mesh
+            position={[0, doorLocalY + DOOR_HEIGHT / 2, baseDepth / 2 + DOOR_FRAME_DEPTH / 2]}
+            rotation={[0, 0, 0]}
+          >
+            <torusGeometry args={[DOOR_ARCH_RADIUS + DOOR_FRAME_THICKNESS / 2, DOOR_FRAME_THICKNESS / 2, 8, 24, Math.PI]} />
+            <meshStandardMaterial
+              color={exteriorGolden}
+              emissive={exteriorGlow}
+              emissiveIntensity={active ? 0.4 : 0.25}
+              metalness={0.3}
+              roughness={0.6}
+            />
+          </mesh>
           <DoorPortal bottom={doorLocalY - DOOR_HEIGHT / 2} outerZ={baseDepth / 2} innerZ={baseDepth / 2 - 0.06} />
           {/* Занавески-дуги — наверху проёма: суперяркий неон ультрафиолетово-космический индиго */}
           <mesh

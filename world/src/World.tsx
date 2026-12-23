@@ -36,7 +36,6 @@ const DOOR_FRONT = new THREE.Vector3(1.2, 1.1, 6.7);
 const ROOM_EYE = new THREE.Vector3(1.2, 1.16, 5.12);
 const ROOM_CENTER = new THREE.Vector3(1.2, 1.12, 4.6);
 const PANEL_VIEW = new THREE.Vector3(0, 0.06, 0.68);
-const GLANCE_TIME = 2.1;
 const ROOM_MIN = new THREE.Vector3(1.2 - 0.64, 0, 4.6 - 0.3);
 const ROOM_MAX = new THREE.Vector3(1.2 + 0.64, 0, 4.6 + 0.64);
 type Stage = "out" | "approach" | "in" | "leave";
@@ -313,9 +312,9 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
       const g = GLANCE.kind ? GLANCE_POSES[GLANCE.kind] : null;
       const gt = performance.now() / 1000 - GLANCE.start;
       const room = ANCHORS.room;
-      if (g && room && gt < GLANCE_TIME) {
+      if (g && room && gt < GLANCE.duration) {
         const up = THREE.MathUtils.smoothstep(gt, 0, 0.6);
-        const down = 1 - THREE.MathUtils.smoothstep(gt, GLANCE_TIME - 0.75, GLANCE_TIME);
+        const down = 1 - THREE.MathUtils.smoothstep(gt, GLANCE.duration - 0.75, GLANCE.duration);
         const wgt = Math.min(up, down);
         glancePos.set(...g.pos).applyMatrix4(room.matrixWorld);
         glanceLook.set(...g.look).applyMatrix4(room.matrixWorld);
@@ -325,7 +324,7 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
         camera.quaternion.slerpQuaternions(baseQuat, glanceQuat, wgt);
         glancing.current = true;
       } else {
-        if (GLANCE.kind && gt >= GLANCE_TIME) GLANCE.kind = null;
+        if (GLANCE.kind && gt >= GLANCE.duration) GLANCE.kind = null;
         glancing.current = false;
       }
       kk = -1;
@@ -817,8 +816,8 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
             if (!inside) return;
             onSwitch(i);
             const variant = switches[i] ? "off" : "on";
-            if (i === 0) requestGlance("neon", variant);
-            if (i === 1) requestGlance("strip", variant);
+            if (i === 0) requestGlance("neon", variant, variant === "on" ? 3.9 : 2.1);
+            if (i === 1) requestGlance("strip", variant, variant === "on" ? 3.3 : 2.1);
           }}
           sway={switches[2]}
           interior={
