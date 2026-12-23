@@ -154,6 +154,7 @@ interface CalmPowerStationProps {
 }
 
 const frameMetal = <meshStandardMaterial color={0xcfa8ff} emissive={0x5b2f94} emissiveIntensity={0.45} metalness={0.5} roughness={0.32} />;
+const frameMatte = <meshStandardMaterial color={0xb893ee} emissive={0x4a2680} emissiveIntensity={0.3} metalness={0.12} roughness={0.68} />;
 
 function doorContour(offset: number, bottom: number): THREE.Vector2[] {
   const w = DOOR_WIDTH / 2 + offset;
@@ -240,20 +241,20 @@ function BackWindowFrame({ r, y, z }: { r: number; y: number; z: number }) {
   return (
     <group position={[0, y, z]}>
       <mesh geometry={geos.arch} position-z={0.003}>
-        {frameMetal}
+        {frameMatte}
       </mesh>
       <mesh geometry={geos.hub} position-z={overGlass}>
-        {frameMetal}
+        {frameMatte}
       </mesh>
       {[Math.PI / 2, Math.PI / 4, (3 * Math.PI) / 4].map((a) => (
         <mesh key={a} position={[Math.cos(a) * (0.112 + (r + 0.004 - 0.112) / 2), Math.sin(a) * (0.112 + (r + 0.004 - 0.112) / 2), overGlass + 0.003]} rotation-z={a}>
           <boxGeometry args={[r + 0.004 - 0.112, bar, 0.006]} />
-          {frameMetal}
+          {frameMatte}
         </mesh>
       ))}
       <mesh position={[0, -0.0115, 0.0075]}>
         <boxGeometry args={[r * 2 + 0.06, 0.016, 0.015]} />
-        {frameMetal}
+        {frameMatte}
       </mesh>
     </group>
   );
@@ -349,7 +350,7 @@ const PANEL_BUTTON_STEP = 0.074;
 const PANEL_DIVIDER_X = 0.14;
 const PANEL_SCREEN_X = 0.2425;
 
-const PanelButton = React.memo(function PanelButton({ x, r, tone, on, label, glyph, onPress }: { x: number; r: number; tone: string; on: boolean; label?: string; glyph: GlyphKind; onPress?: () => void }) {
+const PanelButton = React.memo(function PanelButton({ x, r, tone, on, label, glyph, onPress }: { x: number; r: number; tone: string; on: boolean; label?: string; glyph?: GlyphKind; onPress?: () => void }) {
   const { hover, bind } = useHoverCursor();
   const pop = on ? 0.002 : hover ? 0.009 : 0.006;
   return (
@@ -391,7 +392,7 @@ const PanelButton = React.memo(function PanelButton({ x, r, tone, on, label, gly
         <planeGeometry args={[0.07, 0.1]} />
         <meshBasicMaterial visible={false} />
       </mesh>
-      <PanelGlyph kind={glyph} size={0.0085} y={-0.056} color={tone} lit={on || hover} />
+      {glyph && <PanelGlyph kind={glyph} size={0.0085} y={-0.056} color={tone} lit={on || hover} />}
       {hover && label && (
         <Html position={[0, r * 3, 0.01]} center distanceFactor={0.6} zIndexRange={[30, 20]} style={{ pointerEvents: 'none' }}>
           <div className="panel-hint">{label}{on ? ' · выключить' : ''}</div>
@@ -401,7 +402,7 @@ const PanelButton = React.memo(function PanelButton({ x, r, tone, on, label, gly
   );
 });
 
-const PanelSwitch = React.memo(function PanelSwitch({ x, on, label, glyph, onToggle }: { x: number; on: boolean; label?: string; glyph: GlyphKind; onToggle?: () => void }) {
+const PanelSwitch = React.memo(function PanelSwitch({ x, on, label, glyph, onToggle }: { x: number; on: boolean; label?: string; glyph?: GlyphKind; onToggle?: () => void }) {
   const { hover, bind } = useHoverCursor();
   const lever = useRef<THREE.Group>(null);
   useFrame((_, dt) => {
@@ -445,7 +446,7 @@ const PanelSwitch = React.memo(function PanelSwitch({ x, on, label, glyph, onTog
         <planeGeometry args={[0.052, 0.075]} />
         <meshBasicMaterial visible={false} />
       </mesh>
-      <PanelGlyph kind={glyph} size={0.0075} y={-0.036} color="#ffd37a" lit={on} />
+      {glyph && <PanelGlyph kind={glyph} size={0.0075} y={-0.036} color="#ffd37a" lit={on} />}
       {hover && label && (
         <Html position={[0, 0.032, 0.01]} center distanceFactor={0.6} zIndexRange={[30, 20]} style={{ pointerEvents: 'none' }}>
           <div className="panel-hint">{label} · {on ? 'выключить' : 'включить'}</div>
@@ -3642,7 +3643,7 @@ export default function CalmPowerStation({
                       tone={buttonColors?.[i] ?? '#8a7aff'}
                       on={mood === i}
                       label={buttonLabels?.[i]}
-                      glyph={buttonGlyphs?.[i] ?? 'crystal'}
+                      glyph={seeThrough ? buttonGlyphs?.[i] ?? 'crystal' : undefined}
                       onPress={onPanelButton ? () => onPanelButton(i) : undefined}
                     />
                   </group>
@@ -3677,12 +3678,12 @@ export default function CalmPowerStation({
                       x={PANEL_SCREEN_X + (i - 1) * 0.056}
                       on={switches?.[i] ?? true}
                       label={switchLabels?.[i]}
-                      glyph={switchGlyphs?.[i] ?? 'neon'}
+                      glyph={seeThrough ? switchGlyphs?.[i] ?? 'neon' : undefined}
                       onToggle={onSwitch ? () => onSwitch(i) : undefined}
                     />
                   </group>
                 ))}
-                {panelScreen && <group position={[PANEL_SCREEN_X, 0.036, frontFaceZ + 0.0035]}>{panelScreen}</group>}
+                {seeThrough && panelScreen && <group position={[PANEL_SCREEN_X, 0.036, frontFaceZ + 0.0035]}>{panelScreen}</group>}
                 {onPanelFocus && <ZoomChip x={panelW / 2 - 0.024} y={panelH / 2 + 0.026} zoomed={panelZoomed} onPress={onPanelFocus} />}
               </group>
             );
