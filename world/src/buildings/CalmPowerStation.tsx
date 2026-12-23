@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { Html, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import { PanelGlyph, type GlyphKind } from '../PanelGlyphs';
+import { SWAY } from '../swayState';
 
 // ——— Ручей ———
 const STREAM_WIDTH = 0.95;
@@ -2065,7 +2066,8 @@ export default function CalmPowerStation({
     swayLevelRef.current += ((sway ? 1 : 0) - swayLevelRef.current) * 0.03;
     cosmicSkyMaterial.uniforms.time.value = time;
     if (floatRef.current) {
-      const newY = floatBaseY + Math.sin(time * 0.8) * floatAmplitude * swayLevelRef.current;
+      SWAY.y = Math.sin(time * 0.8) * floatAmplitude * swayLevelRef.current;
+      const newY = floatBaseY + SWAY.y;
       const prevY = prevFloatYRef.current;
       prevFloatYRef.current = newY;
       floatRef.current.position.y = newY;
@@ -3623,7 +3625,7 @@ export default function CalmPowerStation({
                     opacity={0.78}
                   />
                 </RoundedBox>
-                <mesh position={[0, 0, frontFaceZ + 0.0004]} renderOrder={12}>
+                <mesh visible={seeThrough} position={[0, 0, frontFaceZ + 0.0004]} renderOrder={12}>
                   <planeGeometry args={[panelW - 0.026, panelH - 0.022]} />
                   <meshBasicMaterial color={0xb98cff} transparent opacity={0.55} toneMapped={false} />
                 </mesh>
@@ -3631,7 +3633,7 @@ export default function CalmPowerStation({
                   <planeGeometry args={[panelW - 0.03, panelH - 0.026]} />
                   <meshStandardMaterial color={0x120a22} emissive={0x24123f} emissiveIntensity={0.6} metalness={0.2} roughness={0.55} />
                 </mesh>
-                <mesh position={[PANEL_DIVIDER_X, -0.002, frontFaceZ + 0.0012]} renderOrder={13}>
+                <mesh visible={seeThrough} position={[PANEL_DIVIDER_X, -0.002, frontFaceZ + 0.0012]} renderOrder={13}>
                   <planeGeometry args={[0.0016, panelH - 0.05]} />
                   <meshBasicMaterial color={0xb98cff} transparent opacity={0.5} toneMapped={false} />
                 </mesh>

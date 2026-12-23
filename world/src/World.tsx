@@ -12,6 +12,7 @@ import PurplePlanet from "./buildings/PurplePlanet";
 import { SECTIONS, type LiftItem, type Vec3 } from "./sections";
 import { ANCHORS, CalmInterior, GLANCE, GLANCE_POSES, MOODS, RoomSchema, requestGlance, resetGlances } from "./Interior";
 import { MOOD_GLYPHS, SWITCH_GLYPHS } from "./PanelGlyphs";
+import { SWAY } from "./swayState";
 
 const MOOD_COLORS = MOODS.map((m) => m.key);
 const MOOD_NAMES = MOODS.map((m) => m.name);
@@ -68,6 +69,7 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
   const glanceQuat = useMemo(() => new THREE.Quaternion(), []);
   const glanceMat = useMemo(() => new THREE.Matrix4(), []);
   const glancing = useRef(false);
+  const ride = useRef({ applied: 0, weight: 0 });
   const lookEuler = useMemo(() => new THREE.Euler(), []);
   const scroll = useScroll();
   const { camera, pointer, size } = useThree();
@@ -274,6 +276,7 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
         camera.position.copy(basePos);
         camera.quaternion.copy(baseQuat);
       }
+      camera.position.y -= ride.current.applied;
       const panel = ANCHORS.panel;
       if (focus && panel) {
         panel.getWorldPosition(anchorPos);
@@ -307,6 +310,10 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
         camera.quaternion.slerp(lookQuat, 1 - Math.exp(-dt * 22));
         look.current.copy(camera.position).add(lookDir);
       }
+      const rd = ride.current;
+      rd.weight += ((focus ? 0 : 1) - rd.weight) * (1 - Math.exp(-dt * 4));
+      rd.applied = SWAY.y * rd.weight;
+      camera.position.y += rd.applied;
       basePos.copy(camera.position);
       baseQuat.copy(camera.quaternion);
       const g = GLANCE.kind ? GLANCE_POSES[GLANCE.kind] : null;
@@ -329,6 +336,8 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
       }
       kk = -1;
     } else {
+      ride.current.applied = 0;
+      ride.current.weight = 0;
       goalPos.copy(DOOR_FRONT);
       goalLook.copy(ROOM_CENTER);
       kk = 1 - Math.exp(-dt * 2.6);
