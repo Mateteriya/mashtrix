@@ -1,9 +1,9 @@
 
 import React, { useRef, useMemo, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Html, RoundedBox, Text } from '@react-three/drei';
+import { Html, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
-import manropeCyr from '@fontsource/manrope/files/manrope-cyrillic-700-normal.woff?url';
+import { PanelGlyph, type GlyphKind } from '../PanelGlyphs';
 
 // ——— Ручей ———
 const STREAM_WIDTH = 0.95;
@@ -144,7 +144,88 @@ interface CalmPowerStationProps {
   switchLabels?: string[];
   onSwitch?: (index: number) => void;
   sway?: boolean;
+  buttonGlyphs?: GlyphKind[];
+  switchGlyphs?: GlyphKind[];
+  /** Rendered on the right part of the panel face, centred, about 0.1 wide. */
+  panelScreen?: React.ReactNode;
+  panelZoomed?: boolean;
 }
+
+const frameMetal = <meshStandardMaterial color={0xcfa8ff} emissive={0x5b2f94} emissiveIntensity={0.45} metalness={0.5} roughness={0.32} />;
+
+function CeilingWindowFrame({ x, y, z, w, d }: { x: number; y: number; z: number; w: number; d: number }) {
+  const bar = 0.024;
+  const depth = 0.026;
+  const mull = 0.008;
+  return (
+    <group position={[x, y - depth / 2, z]}>
+      {[1, -1].map((s) => (
+        <mesh key={`z${s}`} position={[0, 0, s * (d / 2 + bar / 2)]}>
+          <boxGeometry args={[w + bar * 2, depth, bar]} />
+          {frameMetal}
+        </mesh>
+      ))}
+      {[1, -1].map((s) => (
+        <mesh key={`x${s}`} position={[s * (w / 2 + bar / 2), 0, 0]}>
+          <boxGeometry args={[bar, depth, d]} />
+          {frameMetal}
+        </mesh>
+      ))}
+      <mesh>
+        <boxGeometry args={[mull, depth, d]} />
+        {frameMetal}
+      </mesh>
+      <mesh>
+        <boxGeometry args={[w, depth, mull]} />
+        {frameMetal}
+      </mesh>
+      {[1, -1].map((s) => (
+        <mesh key={`gz${s}`} position={[0, -depth / 2 - 0.0005, s * (d / 2 + 0.0015)]} rotation-x={Math.PI / 2}>
+          <planeGeometry args={[w, 0.003]} />
+          <meshBasicMaterial color={[1.3, 0.95, 1.8]} toneMapped={false} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+      {[1, -1].map((s) => (
+        <mesh key={`gx${s}`} position={[s * (w / 2 + 0.0015), -depth / 2 - 0.0005, 0]} rotation-x={Math.PI / 2}>
+          <planeGeometry args={[0.003, d + 0.006]} />
+          <meshBasicMaterial color={[1.3, 0.95, 1.8]} toneMapped={false} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+const ZoomChip = React.memo(function ZoomChip({ x, y, zoomed, onPress }: { x: number; y: number; zoomed: boolean; onPress: () => void }) {
+  const { hover, bind } = useHoverCursor();
+  const glow = hover ? 1.9 : 1.2;
+  return (
+    <group position={[x, y, 0.004]} onClick={(e) => { e.stopPropagation(); if (e.delta < 6) onPress(); }} {...bind}>
+      <mesh>
+        <circleGeometry args={[0.016, 32]} />
+        <meshStandardMaterial color={0x1a0f30} emissive={0x2a1650} emissiveIntensity={0.8} roughness={0.5} />
+      </mesh>
+      <mesh position-z={0.0005}>
+        <ringGeometry args={[0.0145, 0.0165, 40]} />
+        <meshBasicMaterial color={[glow, glow * 0.85, glow * 0.5]} toneMapped={false} />
+      </mesh>
+      <mesh position-z={0.001}>
+        <planeGeometry args={[0.014, 0.0022]} />
+        <meshBasicMaterial color={[glow, glow * 0.9, glow * 0.7]} toneMapped={false} />
+      </mesh>
+      {!zoomed && (
+        <mesh position-z={0.001}>
+          <planeGeometry args={[0.0022, 0.014]} />
+          <meshBasicMaterial color={[glow, glow * 0.9, glow * 0.7]} toneMapped={false} />
+        </mesh>
+      )}
+      {hover && (
+        <Html position={[0, 0.03, 0.01]} center distanceFactor={0.6} zIndexRange={[30, 20]} style={{ pointerEvents: 'none' }}>
+          <div className="panel-hint">{zoomed ? 'отойти' : 'приблизить пульт'}</div>
+        </Html>
+      )}
+    </group>
+  );
+});
 
 function useHoverCursor() {
   const [hover, setHover] = useState(false);
@@ -160,31 +241,14 @@ function useHoverCursor() {
 const PANEL_BUTTON_X0 = -0.29;
 const PANEL_BUTTON_STEP = 0.074;
 const PANEL_DIVIDER_X = 0.14;
+const PANEL_SCREEN_X = 0.2425;
 
-function PanelCaption({ text, y, color, lit }: { text: string; y: number; color: string; lit: boolean }) {
-  return (
-    <Text
-      font={manropeCyr}
-      fontSize={0.0078}
-      letterSpacing={0.14}
-      anchorX="center"
-      anchorY="middle"
-      position={[0, y, 0.0015]}
-      color={lit ? color : '#9d90c4'}
-      fillOpacity={lit ? 1 : 0.8}
-    >
-      {text.toUpperCase()}
-      <meshBasicMaterial toneMapped={!lit} />
-    </Text>
-  );
-}
-
-const PanelButton = React.memo(function PanelButton({ x, r, tone, on, label, onPress }: { x: number; r: number; tone: string; on: boolean; label?: string; onPress?: () => void }) {
+const PanelButton = React.memo(function PanelButton({ x, r, tone, on, label, glyph, onPress }: { x: number; r: number; tone: string; on: boolean; label?: string; glyph: GlyphKind; onPress?: () => void }) {
   const { hover, bind } = useHoverCursor();
   const pop = on ? 0.002 : hover ? 0.009 : 0.006;
   return (
     <group
-      position={[x, 0.01, 0]}
+      position={[x, 0.02, 0]}
       renderOrder={13}
       onClick={(e) => { e.stopPropagation(); if (e.delta < 6) onPress?.(); }}
       {...bind}
@@ -217,17 +281,21 @@ const PanelButton = React.memo(function PanelButton({ x, r, tone, on, label, onP
           <meshStandardMaterial color={tone} emissive={tone} emissiveIntensity={on ? 1.4 : hover ? 1.15 : 0.7} metalness={0.1} roughness={0.2} toneMapped={!on} />
         </mesh>
       </group>
-      {label && <PanelCaption text={label} y={-0.05} color={tone} lit={on || hover} />}
-      {hover && on && (
+      <mesh position={[0, -0.018, 0.014]}>
+        <planeGeometry args={[0.07, 0.1]} />
+        <meshBasicMaterial visible={false} />
+      </mesh>
+      <PanelGlyph kind={glyph} size={0.0085} y={-0.056} color={tone} lit={on || hover} />
+      {hover && label && (
         <Html position={[0, r * 3, 0.01]} center distanceFactor={0.6} zIndexRange={[30, 20]} style={{ pointerEvents: 'none' }}>
-          <div className="panel-hint">выключить</div>
+          <div className="panel-hint">{label}{on ? ' · выключить' : ''}</div>
         </Html>
       )}
     </group>
   );
 });
 
-const PanelSwitch = React.memo(function PanelSwitch({ x, on, label, onToggle }: { x: number; on: boolean; label?: string; onToggle?: () => void }) {
+const PanelSwitch = React.memo(function PanelSwitch({ x, on, label, glyph, onToggle }: { x: number; on: boolean; label?: string; glyph: GlyphKind; onToggle?: () => void }) {
   const { hover, bind } = useHoverCursor();
   const lever = useRef<THREE.Group>(null);
   useFrame((_, dt) => {
@@ -237,7 +305,7 @@ const PanelSwitch = React.memo(function PanelSwitch({ x, on, label, onToggle }: 
   });
   return (
     <group
-      position={[x, 0.006, 0.002]}
+      position={[x, -0.03, 0.002]}
       renderOrder={13}
       onClick={(e) => { e.stopPropagation(); if (e.delta < 6) onToggle?.(); }}
       {...bind}
@@ -263,10 +331,14 @@ const PanelSwitch = React.memo(function PanelSwitch({ x, on, label, onToggle }: 
         <circleGeometry args={[0.0025, 16]} />
         <meshBasicMaterial color={on ? [0.4, 2.4, 0.9] : [0.6, 0.12, 0.15]} toneMapped={false} />
       </mesh>
-      {label && <PanelCaption text={label} y={-0.046} color="#ffd37a" lit={on} />}
+      <mesh position={[0, -0.012, 0.03]}>
+        <planeGeometry args={[0.052, 0.075]} />
+        <meshBasicMaterial visible={false} />
+      </mesh>
+      <PanelGlyph kind={glyph} size={0.0075} y={-0.036} color="#ffd37a" lit={on} />
       {hover && label && (
         <Html position={[0, 0.032, 0.01]} center distanceFactor={0.6} zIndexRange={[30, 20]} style={{ pointerEvents: 'none' }}>
-          <div className="panel-hint">{on ? 'выключить' : 'включить'}</div>
+          <div className="panel-hint">{label} · {on ? 'выключить' : 'включить'}</div>
         </Html>
       )}
     </group>
@@ -287,6 +359,10 @@ export default function CalmPowerStation({
   switchLabels,
   onSwitch,
   sway = true,
+  buttonGlyphs,
+  switchGlyphs,
+  panelScreen,
+  panelZoomed = false,
 }: CalmPowerStationProps) {
   const swayLevelRef = useRef(1);
   const groupRef = useRef<THREE.Group>(null);
@@ -2209,7 +2285,7 @@ export default function CalmPowerStation({
     if (panelFloatRef.current) {
       const floatAmp = 0.006;
       const floatSpeed = 1.1;
-      panelFloatRef.current.position.y = panelBaseYRef.current + Math.sin(time * floatSpeed) * floatAmp;
+      panelFloatRef.current.position.y = panelBaseYRef.current + Math.sin(time * floatSpeed) * floatAmp * swayLevelRef.current;
     }
   });
 
@@ -2532,17 +2608,17 @@ export default function CalmPowerStation({
       ))}
 
       {/* Полоски — InstancedMesh x3 */}
-      <instancedMesh
+      <instancedMesh frustumCulled={false}
         ref={glintMainInstRef}
         args={[glintGeometryBase, glintMainMat, glintMainData.length]}
         renderOrder={3}
       />
-      <instancedMesh
+      <instancedMesh frustumCulled={false}
         ref={glintRippleInstRef}
         args={[glintGeometryBase, glintRippleMat, glintRippleData.length]}
         renderOrder={3}
       />
-      <instancedMesh
+      <instancedMesh frustumCulled={false}
         ref={glintRipple2InstRef}
         args={[glintGeometryBase, glintRipple2Mat, glintRipple2Data.length]}
         renderOrder={3}
@@ -3451,7 +3527,7 @@ export default function CalmPowerStation({
             // Панель у изголовья: совпадает с началом матраса по Z
             const panelZ = -0.6;
             const panelW = 0.72;
-            const panelH = 0.14;
+            const panelH = 0.2;
             const panelThickness = 0.018;
             const btnR = 0.02;
             const ledR = 0.0032;
@@ -3468,9 +3544,7 @@ export default function CalmPowerStation({
                 ref={panelFloatRef}
                 position={[0, panelFloatY, panelZ]}
                 renderOrder={12}
-                onClick={(e) => { if (!onPanelFocus) return; e.stopPropagation(); if (e.delta < 6) onPanelFocus(); }}
-                onPointerOver={() => { if (onPanelFocus) document.body.style.cursor = 'pointer'; }}
-                onPointerOut={() => { document.body.style.cursor = ''; }}
+                onClick={(e) => e.stopPropagation()}
               >
                 {/* Корпус панели — космически-фиолетовый, полупрозрачный (задняя панель и рамка) */}
                 <RoundedBox
@@ -3510,6 +3584,7 @@ export default function CalmPowerStation({
                       tone={buttonColors?.[i] ?? '#8a7aff'}
                       on={mood === i}
                       label={buttonLabels?.[i]}
+                      glyph={buttonGlyphs?.[i] ?? 'crystal'}
                       onPress={onPanelButton ? () => onPanelButton(i) : undefined}
                     />
                   </group>
@@ -3524,7 +3599,7 @@ export default function CalmPowerStation({
                       ref={(el) => {
                         if (el) panelLedMeshRefs.current[i] = el;
                       }}
-                      position={[x, 0.05, frontFaceZ + 0.002]}
+                      position={[x, 0.08, frontFaceZ + 0.002]}
                       renderOrder={13}
                     >
                       <sphereGeometry args={[ledR, 12, 10]} />
@@ -3541,13 +3616,16 @@ export default function CalmPowerStation({
                 {Array.from({ length: nLevers }, (_, i) => (
                   <group key={`lev-${i}`} position-z={frontFaceZ}>
                     <PanelSwitch
-                      x={PANEL_DIVIDER_X + 0.05 + i * 0.056}
+                      x={PANEL_SCREEN_X + (i - 1) * 0.056}
                       on={switches?.[i] ?? true}
                       label={switchLabels?.[i]}
+                      glyph={switchGlyphs?.[i] ?? 'neon'}
                       onToggle={onSwitch ? () => onSwitch(i) : undefined}
                     />
                   </group>
                 ))}
+                {panelScreen && <group position={[PANEL_SCREEN_X, 0.036, frontFaceZ + 0.0035]}>{panelScreen}</group>}
+                {onPanelFocus && <ZoomChip x={panelW / 2 - 0.024} y={panelH / 2 + 0.026} zoomed={panelZoomed} onPress={onPanelFocus} />}
               </group>
             );
           })()}
@@ -3566,6 +3644,9 @@ export default function CalmPowerStation({
               polygonOffsetUnits={2}
             />
           </mesh>
+          {[stainedGlassLeftX, stainedGlassRightX].map((x) => (
+            <CeilingWindowFrame key={x} x={x} y={(baseHeight - foundationHeight) / 2 - 0.06} z={stainedGlassZ} w={STAINED_GLASS_W} d={STAINED_GLASS_D} />
+          ))}
           {/* Космическое небо со звёздами за витражами: между стёклами и потолком, чтобы не перекрывалось потолком */}
           <mesh position={[stainedGlassLeftX, (baseHeight - foundationHeight) / 2 - 0.06 - 0.004, stainedGlassZ]} rotation={[Math.PI / 2, 0, 0]} renderOrder={10}>
             <planeGeometry args={[STAINED_GLASS_W, STAINED_GLASS_D]} />
@@ -3576,7 +3657,7 @@ export default function CalmPowerStation({
             <primitive object={cosmicSkyMaterial} attach="material" />
           </mesh>
           {/* Белые мелкие звёзды (25) */}
-          <instancedMesh ref={twinkleStarsRef} args={[undefined, undefined, 25]} position={[0, 0.001, 0]} renderOrder={13}>
+          <instancedMesh frustumCulled={false} ref={twinkleStarsRef} args={[undefined, undefined, 25]} position={[0, 0.001, 0]} renderOrder={13}>
             <sphereGeometry args={[0.0035, 12, 10]} />
             <meshStandardMaterial
               color={0xffffff}
@@ -3601,7 +3682,7 @@ export default function CalmPowerStation({
             { emissive: 0x80ccff, name: 'lightblue' },
             { emissive: 0x6090ff, name: 'blue' },
           ].map(({ emissive }, c) => (
-            <instancedMesh
+            <instancedMesh frustumCulled={false}
               key={c}
               ref={(el) => { if (el) twinkleStarsBrightRefs.current[c] = el; }}
               args={[undefined, undefined, twinkleStarsBrightByColorRef.current[c]?.length ?? 10]}

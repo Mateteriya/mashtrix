@@ -218,7 +218,7 @@ export default function App() {
         <ControlsBar mode="inspect" title="Свободный облёт" note="Кнопки на зданиях нажимаются по-настоящему" action="Вернуть описание" onAction={() => setInspect(false)} />
       )}
       {inside && !focus && (
-        <ControlsBar mode="inside" title={`Остров спокойствия · свет: ${moodName}`} note="Пульт над кроватью, вывески и конверт кликаются" action="Выйти наружу" onAction={() => setInside(false)} />
+        <ControlsBar mode="inside" title={`Остров спокойствия · свет: ${moodName}`} note="Кнопки пульта работают и издалека, «+» над пультом приближает. Вывески и конверт кликаются" action="Выйти наружу" onAction={() => setInside(false)} />
       )}
       {inside && focus && (
         <ControlsBar mode="focus" title={`Пульт · свет: ${moodName}`} action="Отойти" onAction={() => setFocus(false)} />

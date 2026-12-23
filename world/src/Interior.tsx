@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
-import { useFrame, type ThreeEvent } from "@react-three/fiber";
-import { Html, RoundedBox, Text } from "@react-three/drei";
+import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
+import { Html, Line, RoundedBox, Text } from "@react-three/drei";
 import { URLS } from "./sections";
 import monoton from "@fontsource/monoton/files/monoton-latin-400-normal.woff?url";
 import pacifico from "@fontsource/pacifico/files/pacifico-latin-400-normal.woff?url";
@@ -31,7 +31,31 @@ export const MOODS: Mood[] = [
   { name: "Праздник", key: "#ff6ad5", fill: "#6d28d9", party: true },
 ];
 
-export const ANCHORS: { panel: THREE.Object3D | null } = { panel: null };
+export const ANCHORS: { panel: THREE.Object3D | null; room: THREE.Object3D | null } = { panel: null, room: null };
+
+const PANEL_POS: Vec3 = [0, -0.24, -0.6];
+
+export type GlanceKind = "light" | "neon" | "strip";
+
+export const GLANCE_POSES: Record<GlanceKind, { pos: Vec3; look: Vec3 }> = {
+  light: { pos: [0, 0.2, 0.55], look: [0, -0.15, -0.5] },
+  neon: { pos: [0.35, 0.05, 0.25], look: [-0.84, 0.05, -0.05] },
+  strip: { pos: [0, 0.3, 0.45], look: [0, -0.58, -0.25] },
+};
+
+export const GLANCE: { kind: GlanceKind | null; start: number; seen: Set<GlanceKind> } = { kind: null, start: 0, seen: new Set() };
+
+export function resetGlances() {
+  GLANCE.seen.clear();
+  GLANCE.kind = null;
+}
+
+export function requestGlance(kind: GlanceKind) {
+  if (GLANCE.seen.has(kind)) return;
+  GLANCE.seen.add(kind);
+  GLANCE.kind = kind;
+  GLANCE.start = performance.now() / 1000;
+}
 
 function tint(hex: string, toWhite: number) {
   return new THREE.Color(hex).lerp(new THREE.Color("#ffffff"), toWhite);
@@ -53,10 +77,25 @@ function getSpill() {
   return spillTexture;
 }
 
-function useLife(mode: Mode, party: boolean, hover: boolean, power = true) {
+export function ignitionDelay(p: Vec3) {
+  return Math.hypot(p[0] - PANEL_POS[0], p[1] - PANEL_POS[1], p[2] - PANEL_POS[2]) * 0.85;
+}
+
+export function ignition(time: number, onAt: number) {
+  if (time < onAt) return 0;
+  const t = time - onAt;
+  if (t > 0.55) return 1;
+  return Math.sin(t * 71 + onAt * 13) > 0.1 - t * 1.6 ? 1 : 0.08;
+}
+
+function useLife(mode: Mode, party: boolean, hover: boolean, power = true, delay = 0) {
   const level = useRef(1);
   const seed = useMemo(() => Math.random() * 100, []);
+  const was = useRef(power);
+  const onAt = useRef(-1);
   return (time: number, dt: number) => {
+    if (power && !was.current) onAt.current = time + delay;
+    was.current = power;
     let goal = 1;
     if (mode === "breathe") goal = 0.8 + 0.2 * Math.sin(time * 1.3 + seed);
     if (mode === "flicker") {
@@ -66,8 +105,9 @@ function useLife(mode: Mode, party: boolean, hover: boolean, power = true) {
     if (mode === "fire") goal = 0.82 + 0.1 * Math.sin(time * 9 + seed) + 0.08 * Math.sin(time * 23.7 + seed);
     if (party) goal *= 0.55 + 0.45 * Math.abs(Math.sin(time * 3 + seed));
     if (hover) goal *= 1.3;
-    if (!power) goal = 0.05;
-    level.current += (goal - level.current) * Math.min(1, dt * (mode === "flicker" ? 30 : 8));
+    const spark = power ? ignition(time, onAt.current) : 0;
+    if (!power || spark < 1) goal = Math.max(0.05, goal * spark);
+    level.current += (goal - level.current) * Math.min(1, dt * (mode === "flicker" || (spark < 1 && power) ? 30 : 8));
     return level.current;
   };
 }
@@ -169,7 +209,7 @@ interface SignProps {
 function NeonSign({ text, font, size, color, position, rotationY, href, mode = "steady", mount = "acrylic", frame = false, party = false, spacing = 0, extra, power = true }: SignProps) {
   const [hover, setHover] = useState(false);
   const [bounds, setBounds] = useState({ w: size * text.length * 0.6, h: size });
-  const life = useLife(mode, party, hover, power);
+  const life = useLife(mode, party, hover, power, ignitionDelay(position));
   const level = useRef(1);
   const core = useMemo(() => new THREE.Color(), []);
   const base = useMemo(() => tint(color, 0.28), [color]);
@@ -483,25 +523,179 @@ interface CalmInteriorProps {
   strip?: boolean;
 }
 
+const STRIP_HALF = 0.8;
+
+function stripHalf(side: 1 | -1) {
+  const h = STRIP_HALF;
+  const r = 0.06;
+  const pts: THREE.Vector3[] = [new THREE.Vector3(0, h, 0)];
+  const corner = (cx: number, cy: number, from: number, to: number) => {
+    for (let i = 0; i <= 8; i++) {
+      const a = from + (i / 8) * (to - from);
+      pts.push(new THREE.Vector3((cx + Math.cos(a) * r) * side, cy + Math.sin(a) * r, 0));
+    }
+  };
+  corner(h - r, h - r, Math.PI / 2, 0);
+  corner(h - r, -h + r, 0, -Math.PI / 2);
+  pts.push(new THREE.Vector3(0, -h, 0));
+  return new THREE.CatmullRomCurve3(pts, false, "centripetal", 0.2);
+}
+
+export function useStripProgress(on: boolean) {
+  const progress = useRef(on ? 1 : 0);
+  return (dt: number) => {
+    progress.current = THREE.MathUtils.clamp(progress.current + (on ? dt / 1.3 : -dt / 0.6), 0, 1);
+    return progress.current;
+  };
+}
+
 function FloorStrip({ on, mood }: { on: boolean; mood: Mood | null }) {
-  const curve = useMemo(() => roundedRect(1.6, 1.6, 0.06), []);
-  const geo = useMemo(() => new THREE.TubeGeometry(curve, 200, 0.006, 8, true), [curve]);
-  const mat = useRef<THREE.MeshBasicMaterial>(null);
-  const level = useRef(on ? 1 : 0);
+  const geos = useMemo(() => [stripHalf(1), stripHalf(-1)].map((c) => new THREE.TubeGeometry(c, 120, 0.006, 8, false)), []);
+  const mat = useMemo(() => new THREE.MeshBasicMaterial({ toneMapped: false }), []);
+  const advance = useStripProgress(on);
   const goal = useMemo(() => new THREE.Color(), []);
   useFrame(({ clock }, dt) => {
-    level.current += ((on ? 1 : 0) - level.current) * Math.min(1, dt * 4);
-    if (!mat.current) return;
+    const p = advance(dt);
+    const eased = p * p * (3 - 2 * p);
+    for (const g of geos) g.setDrawRange(0, Math.floor((g.index!.count * eased) / 6) * 6);
     const m = mood ?? MOODS[1];
     if (m.party) goal.setHSL((clock.elapsedTime * 0.12) % 1, 0.9, 0.6);
     else goal.set(m.key);
-    mat.current.color.copy(goal).multiplyScalar(1.6 * level.current);
-    mat.current.visible = level.current > 0.01;
+    mat.color.lerp(goal.multiplyScalar(1.6), Math.min(1, dt * 3));
+    mat.visible = p > 0.001;
   });
   return (
-    <mesh geometry={geo} position-y={-0.572} rotation-x={-Math.PI / 2}>
-      <meshBasicMaterial ref={mat} toneMapped={false} />
+    <group position-y={-0.572} rotation-x={-Math.PI / 2}>
+      {geos.map((g, i) => (
+        <mesh key={i} geometry={g} material={mat} frustumCulled={false} />
+      ))}
+    </group>
+  );
+}
+
+const SPOTS = {
+  dream: { pos: [-WALL, 0.43, 0] as Vec3, color: "#b46bff" },
+  wantom: { pos: [-WALL, -0.3, 0.36] as Vec3, color: "#ff7fa8" },
+  horse: { pos: [-WALL, -0.3, -0.33] as Vec3, color: "#ff6a2b" },
+  github: { pos: [WALL, 0.43, 0] as Vec3, color: "#5ccfff" },
+  updown: { pos: [WALL, -0.3, -0.34] as Vec3, color: "#ffd23f" },
+  mult: { pos: [WALL, -0.3, 0.34] as Vec3, color: "#ff74d4" },
+  cosmos: { pos: [0.56, 0.38, WALL] as Vec3, color: "#79b8ff" },
+  protext: { pos: [-0.56, 0.38, WALL] as Vec3, color: "#4dffa6" },
+};
+
+const SCHEMA = 0.084;
+const SK = SCHEMA / 2 / 0.84;
+const toSchema = (x: number, z: number): [number, number] => [x * SK, -z * SK];
+
+function SchemaTick({ spot, power }: { spot: { pos: Vec3; color: string }; power: boolean }) {
+  const mat = useMemo(() => new THREE.MeshBasicMaterial({ toneMapped: false }), []);
+  const hue = useMemo(() => new THREE.Color(spot.color), [spot.color]);
+  const life = useLife("steady", false, false, power, ignitionDelay(spot.pos));
+  useFrame(({ clock }, dt) => {
+    mat.color.copy(hue).multiplyScalar(0.15 + 1.6 * life(clock.elapsedTime, dt));
+  });
+  const [x, y] = toSchema(spot.pos[0], spot.pos[2]);
+  const side = Math.abs(spot.pos[0]) > 0.8;
+  const inset = 0.0035;
+  const px = side ? x - Math.sign(x) * inset : x;
+  const py = side ? y : y - Math.sign(y) * inset;
+  return (
+    <mesh position={[px, py, 0.0018]} material={mat}>
+      <planeGeometry args={side ? [0.0028, 0.014] : [0.016, 0.0028]} />
     </mesh>
+  );
+}
+
+export function RoomSchema({ mood, neon, strip }: { mood: number; neon: boolean; strip: boolean }) {
+  const m = mood >= 0 ? MOODS[mood] ?? MOODS[0] : null;
+  const h = SCHEMA / 2;
+  const door = 0.2 * SK;
+  const fill = useMemo(() => new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.08, toneMapped: false }), []);
+  const fillGoal = useMemo(() => new THREE.Color(), []);
+  const stripRef = useRef<{ material: THREE.Material & { color: THREE.Color; opacity: number } } | null>(null);
+  const stripGoal = useMemo(() => new THREE.Color(), []);
+  const advance = useStripProgress(strip);
+  const dot = useRef<THREE.Group>(null);
+  const cam = useMemo(() => new THREE.Vector3(), []);
+  const camera = useThree((s) => s.camera);
+  const outline = useMemo<[number, number, number][]>(() => [[door, -h, 0], [h, -h, 0], [h, h, 0], [-h, h, 0], [-h, -h, 0], [-door, -h, 0]], [door, h]);
+  const bed = useMemo<[number, number, number][]>(() => {
+    const [x0, y0] = toSchema(-0.3, -0.82);
+    const [x1, y1] = toSchema(0.3, -0.15);
+    return [[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0], [x0, y0, 0]];
+  }, []);
+  const stripPts = useMemo<[number, number, number][]>(() => {
+    const s = STRIP_HALF * SK * 0.86;
+    return [[0, s, 0], [s, s, 0], [s, -s, 0], [-s, -s, 0], [-s, s, 0], [0, s, 0]];
+  }, []);
+  const [, panelY] = toSchema(0, PANEL_POS[2]);
+
+  useFrame(({ clock }, dt) => {
+    const t = clock.elapsedTime;
+    const k = Math.min(1, dt * 3);
+    if (m?.party) fillGoal.setHSL((t * 0.12) % 1, 0.75, 0.45);
+    else fillGoal.set(m ? m.fill : "#1a1030");
+    fill.color.lerp(fillGoal, k);
+    fill.opacity += ((m ? 0.75 : 0.12) - fill.opacity) * k;
+    const p = advance(dt);
+    const line = stripRef.current?.material;
+    if (line) {
+      if (m?.party) stripGoal.setHSL((t * 0.12) % 1, 0.9, 0.6);
+      else stripGoal.set(m ? m.key : MOODS[1].key);
+      line.color.lerp(stripGoal.multiplyScalar(1.5), k);
+      line.opacity = p;
+    }
+    if (dot.current && ANCHORS.room) {
+      ANCHORS.room.worldToLocal(cam.copy(camera.position));
+      const inRoom = Math.abs(cam.x) < 0.84 && Math.abs(cam.z) < 0.84;
+      dot.current.visible = inRoom;
+      const [x, y] = toSchema(cam.x, cam.z);
+      const kd = Math.min(1, dt * 5);
+      dot.current.position.x += (x - dot.current.position.x) * kd;
+      dot.current.position.y += (y - dot.current.position.y) * kd;
+      dot.current.scale.setScalar(1 + 0.25 * Math.sin(t * 4));
+    }
+  });
+
+  return (
+    <group>
+      <mesh position-z={-0.002}>
+        <planeGeometry args={[SCHEMA + 0.012, SCHEMA + 0.012]} />
+        <meshBasicMaterial color="#b98cff" transparent opacity={0.45} toneMapped={false} />
+      </mesh>
+      <mesh position-z={-0.001}>
+        <planeGeometry args={[SCHEMA + 0.009, SCHEMA + 0.009]} />
+        <meshBasicMaterial color="#05030b" />
+      </mesh>
+      <mesh material={fill}>
+        <planeGeometry args={[SCHEMA, SCHEMA]} />
+      </mesh>
+      <Line points={outline} color="#d9c8ff" lineWidth={1.3} position-z={0.0015} />
+      <Line points={bed} color="#8e7fc0" lineWidth={1} position-z={0.0015} />
+      <Line ref={stripRef as never} points={stripPts} color="#ffffff" lineWidth={1.4} transparent toneMapped={false} position-z={0.002} />
+      <mesh position={[0, panelY, 0.0022]}>
+        <planeGeometry args={[0.72 * SK, 0.003]} />
+        <meshBasicMaterial color={[2, 1.6, 0.8]} toneMapped={false} />
+      </mesh>
+      {Object.values(SPOTS).map((s) => (
+        <SchemaTick key={s.color} spot={s} power={neon} />
+      ))}
+      <mesh position={[...toSchema(-0.64, -WALL), 0.0018] as Vec3}>
+        <planeGeometry args={[0.008, 0.0028]} />
+        <meshBasicMaterial color={[2, 1.7, 0.6]} toneMapped={false} />
+      </mesh>
+      <group ref={dot} position-z={0.0028}>
+        <mesh>
+          <circleGeometry args={[0.0024, 20]} />
+          <meshBasicMaterial color={[2.4, 2.4, 2.4]} toneMapped={false} />
+        </mesh>
+        <mesh>
+          <ringGeometry args={[0.0034, 0.0042, 24]} />
+          <meshBasicMaterial color="#ffffff" transparent opacity={0.6} toneMapped={false} />
+        </mesh>
+      </group>
+    </group>
   );
 }
 
@@ -514,19 +708,20 @@ export function CalmInterior({ mood, lit, onEnter, neon = true, strip = true }: 
     <group>
       <RoomLights mood={m} on={lit} />
       <FrontWall />
-      <object3D ref={(o) => { ANCHORS.panel = o; }} position={[0, -0.24, -0.6]} />
+      <object3D ref={(o) => { ANCHORS.room = o; }} />
+      <object3D ref={(o) => { ANCHORS.panel = o; }} position={PANEL_POS} />
       {onEnter && <DoorHit onEnter={onEnter} />}
 
-      <NeonSign text="DREAMROOM" font={monoton} size={0.1} color="#b46bff" position={[-WALL, 0.43, 0]} rotationY={L} mode="breathe" mount="acrylic" party={party} power={neon} spacing={0.04} />
-      <NeonSign text="wantom." font={pacifico} size={0.075} color="#ff7fa8" position={[-WALL, -0.3, 0.36]} rotationY={L} mount="raw" party={party} power={neon} />
-      <NeonSign text="Огненная Лошадь" font={unboundedCyr} size={0.036} color="#ff6a2b" position={[-WALL, -0.3, -0.33]} rotationY={L} mode="fire" mount="plate" party={party} power={neon} />
+      <NeonSign text="DREAMROOM" font={monoton} size={0.1} color={SPOTS.dream.color} position={SPOTS.dream.pos} rotationY={L} mode="breathe" mount="acrylic" party={party} power={neon} spacing={0.04} />
+      <NeonSign text="wantom." font={pacifico} size={0.075} color={SPOTS.wantom.color} position={SPOTS.wantom.pos} rotationY={L} mount="raw" party={party} power={neon} />
+      <NeonSign text="Огненная Лошадь" font={unboundedCyr} size={0.036} color={SPOTS.horse.color} position={SPOTS.horse.pos} rotationY={L} mode="fire" mount="plate" party={party} power={neon} />
 
       <NeonSign
         text="GitHub"
         font={orbitron}
         size={0.07}
-        color="#5ccfff"
-        position={[WALL, 0.43, 0]}
+        color={SPOTS.github.color}
+        position={SPOTS.github.pos}
         rotationY={R}
         href={URLS.github}
         mount="raw"
@@ -538,8 +733,8 @@ export function CalmInterior({ mood, lit, onEnter, neon = true, strip = true }: 
         text="Up&Down"
         font={unboundedLatin}
         size={0.052}
-        color="#ffd23f"
-        position={[WALL, -0.3, -0.34]}
+        color={SPOTS.updown.color}
+        position={SPOTS.updown.pos}
         rotationY={R}
         href={URLS.updown}
         mode="flicker"
@@ -552,14 +747,14 @@ export function CalmInterior({ mood, lit, onEnter, neon = true, strip = true }: 
           </>
         )}
       />
-      <NeonSign text="Mult-terra" font={comfortaa} size={0.058} color="#ff74d4" position={[WALL, -0.3, 0.34]} rotationY={R} href={URLS.mult} mount="acrylic" party={party} power={neon} />
+      <NeonSign text="Mult-terra" font={comfortaa} size={0.058} color={SPOTS.mult.color} position={SPOTS.mult.pos} rotationY={R} href={URLS.mult} mount="acrylic" party={party} power={neon} />
 
       <NeonSign
         text="Cosmos of Hopes"
         font={pacifico}
         size={0.056}
-        color="#79b8ff"
-        position={[0.56, 0.38, WALL]}
+        color={SPOTS.cosmos.color}
+        position={SPOTS.cosmos.pos}
         rotationY={Math.PI}
         href={URLS.cosmos}
         mount="raw"
@@ -575,8 +770,8 @@ export function CalmInterior({ mood, lit, onEnter, neon = true, strip = true }: 
         text="ProText"
         font={orbitron}
         size={0.05}
-        color="#4dffa6"
-        position={[-0.56, 0.38, WALL]}
+        color={SPOTS.protext.color}
+        position={SPOTS.protext.pos}
         rotationY={Math.PI}
         href={URLS.protext}
         mount="plate"

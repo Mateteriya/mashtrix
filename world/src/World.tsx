@@ -10,7 +10,8 @@ import CalmPowerStation from "./buildings/CalmPowerStation";
 import Saturn from "./buildings/Saturn";
 import PurplePlanet from "./buildings/PurplePlanet";
 import { SECTIONS, type LiftItem, type Vec3 } from "./sections";
-import { ANCHORS, CalmInterior, MOODS } from "./Interior";
+import { ANCHORS, CalmInterior, GLANCE, GLANCE_POSES, MOODS, RoomSchema, requestGlance, resetGlances } from "./Interior";
+import { MOOD_GLYPHS, SWITCH_GLYPHS } from "./PanelGlyphs";
 
 const MOOD_COLORS = MOODS.map((m) => m.key);
 const MOOD_NAMES = MOODS.map((m) => m.name);
@@ -34,7 +35,8 @@ const SIDE_SHIFT: Record<string, [number, number]> = { left: [-0.17, 0], right: 
 const DOOR_FRONT = new THREE.Vector3(1.2, 1.1, 6.7);
 const ROOM_EYE = new THREE.Vector3(1.2, 1.16, 5.12);
 const ROOM_CENTER = new THREE.Vector3(1.2, 1.12, 4.6);
-const PANEL_VIEW = new THREE.Vector3(0, 0.05, 0.62);
+const PANEL_VIEW = new THREE.Vector3(0, 0.06, 0.68);
+const GLANCE_TIME = 2.1;
 const ROOM_MIN = new THREE.Vector3(1.2 - 0.64, 0, 4.6 - 0.3);
 const ROOM_MAX = new THREE.Vector3(1.2 + 0.64, 0, 4.6 + 0.64);
 type Stage = "out" | "approach" | "in" | "leave";
@@ -58,6 +60,15 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
   const stage = useRef<Stage>("out");
   const lookDir = useMemo(() => new THREE.Vector3(), []);
   const lookQuat = useMemo(() => new THREE.Quaternion(), []);
+  const focusRel = useMemo(() => new THREE.Vector3(), []);
+  const focusLookRel = useMemo(() => new THREE.Vector3(), []);
+  const basePos = useMemo(() => new THREE.Vector3(), []);
+  const baseQuat = useMemo(() => new THREE.Quaternion(), []);
+  const glancePos = useMemo(() => new THREE.Vector3(), []);
+  const glanceLook = useMemo(() => new THREE.Vector3(), []);
+  const glanceQuat = useMemo(() => new THREE.Quaternion(), []);
+  const glanceMat = useMemo(() => new THREE.Matrix4(), []);
+  const glancing = useRef(false);
   const lookEuler = useMemo(() => new THREE.Euler(), []);
   const scroll = useScroll();
   const { camera, pointer, size } = useThree();
@@ -260,12 +271,21 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
         goalPos.y += Math.sin(time * 0.23) * 0.08 + pointer.y * 0.2;
       }
     } else if (st === "in") {
+      if (glancing.current) {
+        camera.position.copy(basePos);
+        camera.quaternion.copy(baseQuat);
+      }
       const panel = ANCHORS.panel;
       if (focus && panel) {
         panel.getWorldPosition(anchorPos);
-        goalPos.copy(anchorPos).add(PANEL_VIEW);
-        camera.position.lerp(goalPos, 1 - Math.exp(-dt * 4));
-        look.current.lerp(anchorPos, 1 - Math.exp(-dt * 6));
+        if (!wasFocus.current) {
+          focusRel.subVectors(camera.position, anchorPos);
+          focusLookRel.subVectors(look.current, anchorPos);
+        }
+        focusRel.lerp(PANEL_VIEW, 1 - Math.exp(-dt * 4));
+        focusLookRel.multiplyScalar(Math.exp(-dt * 6));
+        camera.position.copy(anchorPos).add(focusRel);
+        look.current.copy(anchorPos).add(focusLookRel);
         camera.lookAt(look.current);
         wasFocus.current = true;
       } else {
@@ -287,6 +307,26 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
         lookQuat.setFromEuler(lookEuler.set(w.pitch, w.yaw, 0, "YXZ"));
         camera.quaternion.slerp(lookQuat, 1 - Math.exp(-dt * 22));
         look.current.copy(camera.position).add(lookDir);
+      }
+      basePos.copy(camera.position);
+      baseQuat.copy(camera.quaternion);
+      const g = GLANCE.kind ? GLANCE_POSES[GLANCE.kind] : null;
+      const gt = performance.now() / 1000 - GLANCE.start;
+      const room = ANCHORS.room;
+      if (g && room && gt < GLANCE_TIME) {
+        const up = THREE.MathUtils.smoothstep(gt, 0, 0.6);
+        const down = 1 - THREE.MathUtils.smoothstep(gt, GLANCE_TIME - 0.75, GLANCE_TIME);
+        const wgt = Math.min(up, down);
+        glancePos.set(...g.pos).applyMatrix4(room.matrixWorld);
+        glanceLook.set(...g.look).applyMatrix4(room.matrixWorld);
+        glanceMat.lookAt(glancePos, glanceLook, camera.up);
+        glanceQuat.setFromRotationMatrix(glanceMat);
+        camera.position.lerpVectors(basePos, glancePos, wgt);
+        camera.quaternion.slerpQuaternions(baseQuat, glanceQuat, wgt);
+        glancing.current = true;
+      } else {
+        if (GLANCE.kind && gt >= GLANCE_TIME) GLANCE.kind = null;
+        glancing.current = false;
       }
       kk = -1;
     } else {
@@ -702,6 +742,9 @@ function DevProbe() {
 
 export default function World({ onSection, active, lift, onLift, inspect, inside, mood, onMood, focus, onFocus, onEnter, switches, onSwitch }: WorldProps) {
   const [deep, setDeep] = useState(false);
+  useEffect(() => {
+    if (!inside) resetGlances();
+  }, [inside]);
   return (
     <>
       {import.meta.env.DEV && <DevProbe />}
@@ -757,18 +800,23 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
           mood={mood}
           buttonColors={MOOD_COLORS}
           buttonLabels={MOOD_NAMES}
+          buttonGlyphs={MOOD_GLYPHS}
+          switchGlyphs={SWITCH_GLYPHS}
           onPanelButton={(i) => {
             if (!inside) return;
             onMood(i === mood ? -1 : i);
-            onFocus(true);
+            requestGlance("light");
           }}
-          onPanelFocus={inside ? () => onFocus(true) : undefined}
+          onPanelFocus={inside ? () => onFocus(!focus) : undefined}
+          panelZoomed={focus}
+          panelScreen={<RoomSchema mood={mood} neon={switches[0]} strip={switches[1]} />}
           switches={switches}
           switchLabels={SWITCH_LABELS}
           onSwitch={(i) => {
             if (!inside) return;
             onSwitch(i);
-            onFocus(true);
+            if (i === 0) requestGlance("neon");
+            if (i === 1) requestGlance("strip");
           }}
           sway={switches[2]}
           interior={
