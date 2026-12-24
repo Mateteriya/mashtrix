@@ -63,12 +63,16 @@ function hiss(ctx: AudioContext, out: AudioNode, t: number, dur: number, peak: n
   src.stop(t + dur + 0.05);
 }
 
-/** A slow wash of water: lowpassed noise that rises gently and recedes, no sharp onset. */
-function swell(ctx: AudioContext, out: AudioNode, t: number, dur: number, peak: number, from: number, to: number) {
+/** A gentle lap of water: filtered noise that rises softly and recedes, no sharp onset and no rumble below `floor` Hz. */
+function swell(ctx: AudioContext, out: AudioNode, t: number, dur: number, peak: number, from: number, to: number, floor = 0) {
   const src = ctx.createBufferSource();
   src.buffer = noiseBuffer(ctx);
   src.loop = true;
   src.playbackRate.value = 0.5 + Math.random() * 0.15;
+  const hp = ctx.createBiquadFilter();
+  hp.type = "highpass";
+  hp.frequency.value = floor;
+  hp.Q.value = 0.4;
   const f = ctx.createBiquadFilter();
   f.type = "lowpass";
   f.Q.value = 0.3;
@@ -79,7 +83,7 @@ function swell(ctx: AudioContext, out: AudioNode, t: number, dur: number, peak: 
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(peak, t + dur * 0.38);
   g.gain.setTargetAtTime(0, t + dur * 0.42, dur * 0.18);
-  src.connect(f).connect(g).connect(out);
+  src.connect(hp).connect(f).connect(g).connect(out);
   src.start(t, Math.random() * 0.8);
   src.stop(t + dur + 0.6);
 }
@@ -96,11 +100,12 @@ const SYNTH: Record<CueId, (ctx: AudioContext, out: AudioNode, t: number, o: Cue
     hiss(ctx, out, t, 0.025, 0.35, "bandpass", 2600, 1800, 2);
     tone(ctx, out, o.on ? 150 : 120, t + 0.012, 0.22, 0.09, "sine", o.on ? 95 : 70);
     tone(ctx, out, o.on ? 1320 : 990, t + 0.03, 0.05, 0.05, "square");
+    tone(ctx, out, o.on ? 560 : 470, t + 0.02, 0.07, 0.16, "triangle");
   },
   "sway.splash": (ctx, out, t, o) => {
     const s = o.strength ?? 1;
-    swell(ctx, out, t, 2.4, 0.2 * s, 520, 180);
-    swell(ctx, out, t + 0.9, 2.2, 0.09 * s, 380, 150);
+    swell(ctx, out, t, 1.9, 0.075 * s, 1100, 520, 260);
+    swell(ctx, out, t + 0.75, 1.7, 0.03 * s, 900, 420, 240);
   },
   "door.enter": (ctx, out, t, o) => {
     const root = moodRoot(o.mood ?? 0);

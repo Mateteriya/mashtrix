@@ -57,6 +57,25 @@ type Graph = {
   house: GainNode;
 };
 
+/**
+ * Many sound cards and Bluetooth headsets doze off on pure digital silence and swallow
+ * the start of the next sound, so short clicks vanish while the music is off.
+ * A noise floor around -82 dBFS keeps the output awake and stays inaudible; quieter
+ * would round to zero on a 16-bit output.
+ */
+function keepAwake(ctx: AudioContext) {
+  const buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
+  const floor = ctx.createGain();
+  floor.gain.value = 0.00008;
+  src.connect(floor).connect(ctx.destination);
+  src.start();
+}
+
 function build(): Graph | null {
   const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
@@ -67,6 +86,7 @@ function build(): Graph | null {
   comp.ratio.value = 3;
   master.gain.value = 0.9;
   master.connect(comp).connect(ctx.destination);
+  keepAwake(ctx);
 
   const music = ctx.createGain();
   const musicWall = ctx.createBiquadFilter();
