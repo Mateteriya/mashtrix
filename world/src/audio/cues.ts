@@ -1,8 +1,9 @@
-import { audio, getSoundSettings, loadBuffer } from "./engine";
+import { audio, getSoundSettings, loadBuffer, onAudioReady } from "./engine";
 import { MOTIF, midiHz, moodRoot } from "./music";
 
 type Bus = "sfx" | "house";
 type CueOptions = { mood?: number; on?: boolean; strength?: number };
+type Ctx = BaseAudioContext;
 
 /**
  * Every sound slot of the site. `src` is null while the real sound isn't made yet:
@@ -12,7 +13,7 @@ type CueOptions = { mood?: number; on?: boolean; strength?: number };
 export const CUES = {
   "panel.button": { where: "Кнопки цвета света на пульте; звучит в тональности нового трека", src: null as string | null, bus: "sfx" as Bus, gain: 0.8 },
   "panel.lever": { where: "Тумблеры пульта: Неон, Лента, Качка, Музыка", src: null as string | null, bus: "sfx" as Bus, gain: 0.9 },
-  "sway.splash": { where: "Качка: журчание через секунду после того, как домик коснулся воды", src: null as string | null, bus: "house" as Bus, gain: 0.7, delay: 1 },
+  "sway.splash": { where: "Качка: капли через секунду после того, как домик коснулся воды", src: null as string | null, bus: "house" as Bus, gain: 0.7, delay: 1 },
   "door.enter": { where: "Вход в домик: мотив острова вверх", src: null as string | null, bus: "sfx" as Bus, gain: 0.7 },
   "door.exit": { where: "Выход из домика: мотив острова вниз", src: null as string | null, bus: "sfx" as Bus, gain: 0.55 },
   "link.open": { where: "Клик по вывеске-ссылке перед открытием проекта", src: null as string | null, bus: "sfx" as Bus, gain: 0.6 },
@@ -20,23 +21,17 @@ export const CUES = {
 
 export type CueId = keyof typeof CUES;
 
-/**
- * The browser renders audio in ~10 ms bursts ahead of currentTime; a cue scheduled closer than
- * that can start mid-envelope and a short click comes out almost silent.
- */
-const LOOKAHEAD = 0.03;
-
 let noise: AudioBuffer | null = null;
-function noiseBuffer(ctx: AudioContext) {
+function noiseBuffer(ctx: Ctx) {
   if (!noise) {
-    noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    noise = ctx.createBuffer(1, 48000, 48000);
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
   return noise;
 }
 
-function env(ctx: AudioContext, out: AudioNode, t: number, peak: number, attack: number, decay: number) {
+function env(ctx: Ctx, out: AudioNode, t: number, peak: number, attack: number, decay: number) {
   const g = ctx.createGain();
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(peak, t + attack);
@@ -45,7 +40,7 @@ function env(ctx: AudioContext, out: AudioNode, t: number, peak: number, attack:
   return g;
 }
 
-function tone(ctx: AudioContext, out: AudioNode, hz: number, t: number, peak: number, decay: number, type: OscillatorType = "sine", glideTo?: number) {
+function tone(ctx: Ctx, out: AudioNode, hz: number, t: number, peak: number, decay: number, type: OscillatorType = "sine", glideTo?: number) {
   const o = ctx.createOscillator();
   o.type = type;
   o.frequency.setValueAtTime(hz, t);
@@ -55,7 +50,7 @@ function tone(ctx: AudioContext, out: AudioNode, hz: number, t: number, peak: nu
   o.stop(t + decay + 0.05);
 }
 
-function hiss(ctx: AudioContext, out: AudioNode, t: number, dur: number, peak: number, type: BiquadFilterType, from: number, to: number, q = 1) {
+function hiss(ctx: Ctx, out: AudioNode, t: number, dur: number, peak: number, type: BiquadFilterType, from: number, to: number, q = 1) {
   const src = ctx.createBufferSource();
   src.buffer = noiseBuffer(ctx);
   src.playbackRate.value = 0.8 + Math.random() * 0.4;
@@ -70,7 +65,7 @@ function hiss(ctx: AudioContext, out: AudioNode, t: number, dur: number, peak: n
 }
 
 /** One tiny water drop: a soft sine that slides up, rounded at the start so it never clicks. */
-function bubble(ctx: AudioContext, out: AudioNode, t: number, hz: number, peak: number) {
+function bubble(ctx: Ctx, out: AudioNode, t: number, hz: number, peak: number) {
   const o = ctx.createOscillator();
   o.frequency.setValueAtTime(hz, t);
   o.frequency.exponentialRampToValueAtTime(hz * 1.35, t + 0.08);
@@ -83,7 +78,7 @@ function bubble(ctx: AudioContext, out: AudioNode, t: number, hz: number, peak: 
   o.stop(t + 0.09);
 }
 
-const SYNTH: Record<CueId, (ctx: AudioContext, out: AudioNode, t: number, o: CueOptions) => void> = {
+const SYNTH: Record<CueId, (ctx: Ctx, out: AudioNode, t: number, o: CueOptions) => void> = {
   "panel.button": (ctx, out, t, o) => {
     const root = moodRoot(o.mood ?? 0);
     if ((o.mood ?? 0) < 0) return tone(ctx, out, midiHz(55), t, 0.12, 0.25, "triangle", midiHz(43));
@@ -100,9 +95,8 @@ const SYNTH: Record<CueId, (ctx: AudioContext, out: AudioNode, t: number, o: Cue
   },
   "sway.splash": (ctx, out, t, o) => {
     const s = o.strength ?? 1;
-    const drops = 3 + Math.round(Math.random());
-    for (let i = 0; i < drops; i++) {
-      const at = t + (i / drops) * 0.5 + Math.random() * 0.08;
+    for (let i = 0; i < 3; i++) {
+      const at = t + i * 0.24 + Math.random() * 0.03;
       bubble(ctx, out, at, 950 + Math.random() * 700, (0.007 + Math.random() * 0.006) * s);
     }
   },
@@ -122,23 +116,56 @@ const SYNTH: Record<CueId, (ctx: AudioContext, out: AudioNode, t: number, o: Cue
   },
 };
 
+/**
+ * Click-time cues are rendered once into buffers. A buffer always plays from its first sample,
+ * however late the browser starts it; a live envelope started late loses its attack, and a short
+ * click comes out almost silent. The water drops stay live: they are scheduled a second ahead.
+ */
+const LENGTH: Partial<Record<CueId, number>> = { "panel.button": 1, "panel.lever": 0.55, "door.enter": 1.9, "door.exit": 1.5, "link.open": 0.85 };
+const rendered = new Map<string, Promise<AudioBuffer | null>>();
+
+function prerender(id: CueId, o: CueOptions, sampleRate: number): Promise<AudioBuffer | null> {
+  const key = `${id}|${o.mood ?? ""}|${o.on ?? ""}`;
+  let p = rendered.get(key);
+  if (!p) {
+    const off = new OfflineAudioContext(1, Math.ceil((LENGTH[id] ?? 1) * sampleRate), sampleRate);
+    SYNTH[id](off, off.destination, 0, o);
+    p = off.startRendering().catch(() => null);
+    rendered.set(key, p);
+  }
+  return p;
+}
+
+onAudioReady((g) => {
+  const sr = g.ctx.sampleRate;
+  for (const on of [true, false]) prerender("panel.lever", { on }, sr);
+  for (let mood = -1; mood < 6; mood++) prerender("panel.button", { mood }, sr);
+  for (let mood = 0; mood < 6; mood++) {
+    prerender("door.enter", { mood }, sr);
+    prerender("door.exit", { mood }, sr);
+  }
+  prerender("link.open", {}, sr);
+});
+
 export function playCue(id: CueId, o: CueOptions = {}) {
   const g = audio();
   if (!g || !getSoundSettings().sfx) return;
   const cue: { src: string | null; bus: Bus; gain: number; delay?: number } = CUES[id];
-  const t = g.ctx.currentTime + LOOKAHEAD + (cue.delay ?? 0);
+  const delay = cue.delay ?? 0;
   const out = g.ctx.createGain();
   out.gain.value = cue.gain;
   out.connect(cue.bus === "house" ? g.house : g.sfx);
-  setTimeout(() => out.disconnect(), 8000);
-  if (!cue.src) return SYNTH[id](g.ctx, out, t, o);
-  void loadBuffer(cue.src).then((buf) => {
+  setTimeout(() => out.disconnect(), 8000 + delay * 1000);
+  const play = (buf: AudioBuffer | null, rate = 1) => {
     const now = audio();
     if (!buf || !now) return;
     const node = now.ctx.createBufferSource();
     node.buffer = buf;
-    node.playbackRate.value = 0.97 + Math.random() * 0.06;
+    node.playbackRate.value = rate;
     node.connect(out);
-    node.start(Math.max(t, now.ctx.currentTime));
-  });
+    node.start(delay ? now.ctx.currentTime + delay : 0);
+  };
+  if (cue.src) return void loadBuffer(cue.src).then((buf) => play(buf, 0.97 + Math.random() * 0.06));
+  if (LENGTH[id]) return void prerender(id, o, g.ctx.sampleRate).then((buf) => play(buf));
+  SYNTH[id](g.ctx, out, g.ctx.currentTime + delay, o);
 }
