@@ -24,6 +24,7 @@ export interface IndexItem {
   title: string;
   note: string;
   href?: string;
+  color?: string;
 }
 
 export interface Section {
@@ -90,16 +91,18 @@ const LIFT: Lift = {
 };
 
 const INTRO = IS_OPEN
-  ? "Днём — техподдержка ServiceDesk Plus. В остальное время делаю свои продукты — про игру, желания и праздники."
-  : "Делаю свои продукты — про игру, желания и праздники.";
+  ? "Днём — техподдержка ServiceDesk Plus. В остальное время делаю свои продукты — редакторы, игры, эксперименты."
+  : "Делаю свои продукты — редакторы, игры, эксперименты.";
 
 const INTRO_INDEX: IndexItem[] = [
-  { title: "Up&Down", note: "карточная игра онлайн", href: URLS.updown },
-  { title: "Mult-terra", note: "редактор мультфильмов", href: URLS.mult },
-  { title: "wantom", note: "списки желаний и Мечтастер" },
-  { title: "Cosmos of Hopes", note: "шары желаний к Новому году", href: URLS.cosmos },
-  { title: "Путь Огненной Лошади", note: "калькулятор бацзы" },
-  { title: "Мини-игры", note: "несколько начатых, базово работают" },
+  { title: "Up&Down", note: "карточная игра: онлайн и офлайн с ИИ", href: URLS.updown, color: "#ffd23f" },
+  { title: "ProText", note: "многофункциональный редактор с удобным хранилищем", href: URLS.protext, color: "#4dffa6" },
+  { title: "Mult-terra", note: "редактор мультфильмов", href: URLS.mult, color: "#ff74d4" },
+  { title: "wantom", note: "списки желаний и Мечтастер", color: "#ff7fa8" },
+  { title: "Cosmos of Hopes", note: "шары желаний и Новый год на расстоянии", href: URLS.cosmos, color: "#79b8ff" },
+  { title: "Путь Огненной Лошади", note: "калькулятор бацзы и квест на год", color: "#ff8a3d" },
+  { title: "Мини-игры", note: "несколько начатых, базово работают", color: "#b46bff" },
+  { title: "Музыкальный редактор", note: "персональная озвучка для своих проектов", color: "#22e6c4" },
 ];
 
 const ABOUT = IS_OPEN
@@ -119,9 +122,9 @@ export const SECTIONS: Section[] = [
     title: "Mashter",
     text: [INTRO],
     index: INTRO_INDEX,
-    foot: "Остров собран из моих 3D-зданий — прокрутите, облетим его.",
-    side: "left",
-    camera: [0, 9.5, 21],
+    foot: "Остров собран из моих 3D-объектов. Прокрутите — облетим каждый.",
+    side: "center",
+    camera: [0, 10.6, 24.5],
     target: [0, 0.2, 0],
   },
   {

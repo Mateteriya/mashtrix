@@ -53,7 +53,7 @@ export function goToSection(id: string) {
   el.scrollTo({ top: (max * i) / (SECTIONS.length - 1), behavior: "smooth" });
 }
 
-const SIDE_SHIFT: Record<string, [number, number]> = { left: [-0.17, 0], right: [0.17, 0], center: [0, 0.06] };
+const SIDE_SHIFT: Record<string, [number, number]> = { left: [-0.17, 0], right: [0.17, 0], center: [-0.03, -0.05] };
 
 const DOOR_FRONT = new THREE.Vector3(1.2, 1.1, 6.7);
 const ROOM_EYE = new THREE.Vector3(1.2, 1.16, 5.12);
