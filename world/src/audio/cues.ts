@@ -68,14 +68,14 @@ function hiss(ctx: Ctx, out: AudioNode, t: number, dur: number, peak: number, ty
 function bubble(ctx: Ctx, out: AudioNode, t: number, hz: number, peak: number) {
   const o = ctx.createOscillator();
   o.frequency.setValueAtTime(hz, t);
-  o.frequency.exponentialRampToValueAtTime(hz * 1.35, t + 0.08);
+  o.frequency.exponentialRampToValueAtTime(hz * 1.35, t + 0.1);
   const g = ctx.createGain();
   g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(peak, t + 0.012);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+  g.gain.linearRampToValueAtTime(peak, t + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
   o.connect(g).connect(out);
   o.start(t);
-  o.stop(t + 0.09);
+  o.stop(t + 0.12);
 }
 
 const SYNTH: Record<CueId, (ctx: Ctx, out: AudioNode, t: number, o: CueOptions) => void> = {
@@ -87,17 +87,17 @@ const SYNTH: Record<CueId, (ctx: Ctx, out: AudioNode, t: number, o: CueOptions) 
     hiss(ctx, out, t, 0.04, 0.05, "highpass", 6000, 9000);
   },
   "panel.lever": (ctx, out, t, o) => {
-    hiss(ctx, out, t, 0.025, 0.35, "bandpass", 2600, 1800, 2);
-    tone(ctx, out, o.on ? 150 : 120, t + 0.012, 0.22, 0.09, "sine", o.on ? 95 : 70);
-    tone(ctx, out, o.on ? 1320 : 990, t + 0.03, 0.05, 0.05, "square");
-    tone(ctx, out, o.on ? 560 : 470, t + 0.02, 0.07, 0.16, "triangle");
-    tone(ctx, out, o.on ? 880 : 740, t + 0.03, 0.045, 0.45, "sine");
+    hiss(ctx, out, t, 0.02, 0.12, "bandpass", 2600, 1800, 2);
+    tone(ctx, out, o.on ? 150 : 120, t + 0.01, 0.12, 0.09, "sine", o.on ? 95 : 70);
+    const [a, b] = o.on ? [76, 83] : [83, 76];
+    tone(ctx, out, midiHz(a), t + 0.01, 0.13, 0.3, "triangle");
+    tone(ctx, out, midiHz(b), t + 0.07, 0.1, 0.45, "sine");
   },
   "sway.splash": (ctx, out, t, o) => {
     const s = o.strength ?? 1;
     for (let i = 0; i < 3; i++) {
-      const at = t + i * 0.24 + Math.random() * 0.03;
-      bubble(ctx, out, at, 950 + Math.random() * 700, (0.007 + Math.random() * 0.006) * s);
+      const at = t + i * 0.3 + Math.random() * 0.03;
+      bubble(ctx, out, at, 760 + Math.random() * 560, (0.007 + Math.random() * 0.006) * s);
     }
   },
   "door.enter": (ctx, out, t, o) => {
@@ -121,7 +121,7 @@ const SYNTH: Record<CueId, (ctx: Ctx, out: AudioNode, t: number, o: CueOptions) 
  * however late the browser starts it; a live envelope started late loses its attack, and a short
  * click comes out almost silent. The water drops stay live: they are scheduled a second ahead.
  */
-const LENGTH: Partial<Record<CueId, number>> = { "panel.button": 1, "panel.lever": 0.55, "door.enter": 1.9, "door.exit": 1.5, "link.open": 0.85 };
+const LENGTH: Partial<Record<CueId, number>> = { "panel.button": 1, "panel.lever": 0.65, "door.enter": 1.9, "door.exit": 1.5, "link.open": 0.85 };
 const rendered = new Map<string, Promise<AudioBuffer | null>>();
 
 function prerender(id: CueId, o: CueOptions, sampleRate: number): Promise<AudioBuffer | null> {
