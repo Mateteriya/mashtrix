@@ -40,7 +40,7 @@ export const GLANCE_POSES: Record<GlanceKind, { pos: Vec3; look: Vec3 }> = {
   light: { pos: [0, 0.2, 0.55], look: [0, -0.15, -0.5] },
   neon: { pos: [0.35, 0.05, 0.25], look: [-0.84, 0.05, -0.05] },
   strip: { pos: [0, 0.3, 0.45], look: [0, -0.58, -0.25] },
-  sway: { pos: [0.45, 0.06, 0.05], look: [-0.84, 0.02, 0.05] },
+  sway: { pos: [-0.45, 0.06, 0.05], look: [0.84, 0.02, 0.05] },
 };
 
 export const GLANCE: { kind: GlanceKind | null; start: number; duration: number; seen: Set<string> } = { kind: null, start: 0, duration: 2.1, seen: new Set() };
@@ -626,19 +626,23 @@ function HorseGlyph({ color, position, rotationY, party, power }: { color: strin
     flame.current = l * (0.78 + 0.22 * Math.abs(Math.sin(t * 7.3) * Math.sin(t * 3.1 + 1)));
     if (spill.current) spill.current.opacity = 0.36 * l;
   });
-  const w = 0.24;
-  const h = 0.235;
-  const lift = 0.026;
+  const r = 0.14;
+  const cy = 0.008;
+  const lift = 0.016;
   return (
     <group position={position} rotation-y={rotationY}>
-      <mesh position-z={0.002} renderOrder={5}>
-        <planeGeometry args={[w * 1.8, h * 1.9]} />
+      <mesh position={[0, cy, 0.002]} renderOrder={5}>
+        <planeGeometry args={[r * 3.4, r * 3.4]} />
         <meshBasicMaterial ref={spill} map={getSpill()} color={hue} transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </mesh>
-      <RoundedBox args={[w, h, 0.01]} radius={0.006} smoothness={3} position-z={lift - 0.01}>
-        <meshStandardMaterial color="#231d30" emissive="#0e0a18" emissiveIntensity={1} metalness={0.55} roughness={0.35} />
-      </RoundedBox>
-      <Standoffs w={w - 0.03} h={h - 0.03} depth={lift - 0.015} />
+      <mesh position={[0, cy, lift - 0.006]} rotation-x={Math.PI / 2}>
+        <cylinderGeometry args={[r, r, 0.008, 72]} />
+        <meshStandardMaterial color="#1c1626" emissive="#0c0814" emissiveIntensity={1} metalness={0.5} roughness={0.42} />
+      </mesh>
+      <mesh position={[0, cy, lift - 0.002]}>
+        <torusGeometry args={[r - 0.002, 0.0022, 8, 96]} />
+        <meshStandardMaterial color="#3a2a40" emissive={hue} emissiveIntensity={0.12} metalness={0.7} roughness={0.3} />
+      </mesh>
       <group position={[-0.02, 0, lift]}>
         <Tube curve={HORSE_BODY} color={hue} level={level} radius={0.0032} segments={120} />
         {HORSE_DETAILS.map((c, i) => (
@@ -859,7 +863,7 @@ export function CalmInterior({ mood, lit, onEnter, neon = true, strip = true }: 
         position={SPOTS.protext.pos}
         rotationY={Math.PI}
         href={URLS.protext}
-        hint="ProText · код на GitHub"
+        hint="ProText · открыть (лучше с компьютера)"
         mount="plate"
         party={party} power={neon}
         extra={(b, c, level) => <Cursor x={b.w / 2 + 0.018} color={c} level={level} />}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Html, MeshReflectorMaterial, Sparkles, Stars, useScroll } from "@react-three/drei";
+import { Html, MeshReflectorMaterial, Stars, useScroll } from "@react-three/drei";
 import { Bloom, EffectComposer, SMAA, Vignette } from "@react-three/postprocessing";
 import Lighthouse from "./buildings/Lighthouse";
 import Observatory from "./buildings/Observatory";
@@ -13,6 +13,7 @@ import { SECTIONS, type LiftItem, type Vec3 } from "./sections";
 import { ANCHORS, CalmInterior, GLANCE, GLANCE_POSES, MOODS, RoomSchema, requestGlance, resetGlances } from "./Interior";
 import { MOOD_GLYPHS, SWITCH_GLYPHS } from "./PanelGlyphs";
 import { swayAt } from "./swayState";
+import { SoftSparkles } from "./SoftSparkles";
 
 const MOOD_COLORS = MOODS.map((m) => m.key);
 const MOOD_NAMES = MOODS.map((m) => m.name);
@@ -134,6 +135,7 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
       else o.goalZoom = THREE.MathUtils.clamp(o.goalZoom * (1 + amount), 0.35, 1.8);
     };
     const down = (e: PointerEvent) => {
+      window.getSelection()?.removeAllRanges();
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 2) pinch = spread();
       dragged = 0;
@@ -187,6 +189,13 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
     const kd = (e: KeyboardEvent) => key(e, true);
     const ku = (e: KeyboardEvent) => key(e, false);
     const blur = () => keys.current.clear();
+    const noNativeDrag = (e: Event) => {
+      const t = e.target;
+      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) return;
+      e.preventDefault();
+    };
+    el.addEventListener("dragstart", noNativeDrag);
+    el.addEventListener("selectstart", noNativeDrag);
     el.addEventListener("pointerdown", down);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -196,6 +205,8 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
     window.addEventListener("keyup", ku);
     window.addEventListener("blur", blur);
     return () => {
+      el.removeEventListener("dragstart", noNativeDrag);
+      el.removeEventListener("selectstart", noNativeDrag);
       el.removeEventListener("pointerdown", down);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
@@ -764,7 +775,7 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
       <pointLight position={[12, 2.5, -8]} intensity={30} distance={30} decay={1.6} color="#c4a5ff" />
 
       <Stars radius={90} depth={40} count={5000} factor={4} saturation={0.6} fade speed={0.6} />
-      <Sparkles count={140} scale={[26, 5, 26]} position={[0, 2.5, 0]} size={2.4} speed={0.35} color="#d8c4ff" />
+      <SoftSparkles count={140} scale={[26, 5, 26]} position={[0, 2.5, 0]} size={2.4} speed={0.35} color="#d8c4ff" />
 
       <group>
         <Saturn position={[-13, 5, -26]} scale={5.5} />
@@ -772,7 +783,7 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
       </group>
 
       <Ocean cheap={deep} />
-      <Sparkles count={90} scale={[34, 0.25, 34]} position={[0, 0.08, 0]} size={1.6} speed={0.25} opacity={0.7} color="#bfe9ff" />
+      <SoftSparkles count={90} scale={[34, 0.25, 34]} position={[0, 0.08, 0]} size={1.6} speed={0.25} opacity={0.7} color="#bfe9ff" />
 
       {ISLETS.map((it) => (
         <group key={it.rim}>
@@ -827,7 +838,7 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
             const variant = switches[i] ? "off" : "on";
             if (i === 0) requestGlance("neon", variant, variant === "on" ? 3.1 : 2.1);
             if (i === 1) requestGlance("strip", variant, variant === "on" ? 2.4 : 2.1);
-            if (i === 2) requestGlance("sway", variant, variant === "on" ? 4.6 : 3.2);
+            if (i === 2) requestGlance("sway", variant, variant === "on" ? 3.8 : 2.7);
           }}
           sway={switches[2]}
           interior={
