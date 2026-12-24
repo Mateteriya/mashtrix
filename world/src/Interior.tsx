@@ -40,7 +40,7 @@ export const GLANCE_POSES: Record<GlanceKind, { pos: Vec3; look: Vec3 }> = {
   light: { pos: [0, 0.2, 0.55], look: [0, -0.15, -0.5] },
   neon: { pos: [0.35, 0.05, 0.25], look: [-0.84, 0.05, -0.05] },
   strip: { pos: [0, 0.3, 0.45], look: [0, -0.58, -0.25] },
-  sway: { pos: [-0.45, 0.06, 0.05], look: [0.84, 0.02, 0.05] },
+  sway: { pos: [0.35, 0.06, 0.35], look: [0.84, 0.1, -0.09] },
 };
 
 export const GLANCE: { kind: GlanceKind | null; start: number; duration: number; seen: Set<string> } = { kind: null, start: 0, duration: 2.1, seen: new Set() };
