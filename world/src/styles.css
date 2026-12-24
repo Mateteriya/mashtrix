@@ -204,6 +204,22 @@ canvas { display: block; }
   text-shadow: 0 0 8px rgba(255, 196, 110, 0.6);
 }
 .panel-hint { font-size: 11px; color: #f3e8ff; }
+.sign-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px 4px 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--sign, #c4a5ff) 70%, transparent);
+  background: rgba(10, 6, 22, 0.78);
+  color: #fff7ea;
+  font: 600 11px var(--sans);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--sign, #c4a5ff) 45%, transparent);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--sign, #c4a5ff) 70%, transparent);
+}
+.sign-hint__go { color: var(--sign, #c4a5ff); font-weight: 800; }
 .inline-link {
   color: var(--ink);
   text-decoration: none;

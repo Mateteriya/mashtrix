@@ -8,7 +8,6 @@ import pacifico from "@fontsource/pacifico/files/pacifico-latin-400-normal.woff?
 import orbitron from "@fontsource/orbitron/files/orbitron-latin-700-normal.woff?url";
 import comfortaa from "@fontsource/comfortaa/files/comfortaa-latin-700-normal.woff?url";
 import unboundedLatin from "@fontsource/unbounded/files/unbounded-latin-800-normal.woff?url";
-import unboundedCyr from "@fontsource/unbounded/files/unbounded-cyrillic-600-normal.woff?url";
 import manrope from "@fontsource/manrope/files/manrope-latin-700-normal.woff?url";
 
 type Vec3 = [number, number, number];
@@ -35,12 +34,13 @@ export const ANCHORS: { panel: THREE.Object3D | null; room: THREE.Object3D | nul
 
 const PANEL_POS: Vec3 = [0, -0.24, -0.6];
 
-export type GlanceKind = "light" | "neon" | "strip";
+export type GlanceKind = "light" | "neon" | "strip" | "sway";
 
 export const GLANCE_POSES: Record<GlanceKind, { pos: Vec3; look: Vec3 }> = {
   light: { pos: [0, 0.2, 0.55], look: [0, -0.15, -0.5] },
   neon: { pos: [0.35, 0.05, 0.25], look: [-0.84, 0.05, -0.05] },
   strip: { pos: [0, 0.3, 0.45], look: [0, -0.58, -0.25] },
+  sway: { pos: [0.45, 0.06, 0.05], look: [-0.84, 0.02, 0.05] },
 };
 
 export const GLANCE: { kind: GlanceKind | null; start: number; duration: number; seen: Set<string> } = { kind: null, start: 0, duration: 2.1, seen: new Set() };
@@ -199,6 +199,7 @@ interface SignProps {
   position: Vec3;
   rotationY: number;
   href?: string;
+  hint?: string;
   mode?: Mode;
   mount?: Mount;
   frame?: boolean;
@@ -208,7 +209,7 @@ interface SignProps {
   power?: boolean;
 }
 
-function NeonSign({ text, font, size, color, position, rotationY, href, mode = "steady", mount = "acrylic", frame = false, party = false, spacing = 0, extra, power = true }: SignProps) {
+function NeonSign({ text, font, size, color, position, rotationY, href, hint, mode = "steady", mount = "acrylic", frame = false, party = false, spacing = 0, extra, power = true }: SignProps) {
   const [hover, setHover] = useState(false);
   const [bounds, setBounds] = useState({ w: size * text.length * 0.6, h: size });
   const life = useLife(mode, party, hover, power, ignitionDelay(position));
@@ -296,6 +297,14 @@ function NeonSign({ text, font, size, color, position, rotationY, href, mode = "
         </group>
       )}
       {extra && <group position-z={lift}>{extra(bounds, hue, level)}</group>}
+      {hover && href && (
+        <Html position={[0, -padH / 2 - 0.028, lift]} center distanceFactor={0.8} zIndexRange={[30, 20]} style={{ pointerEvents: "none" }}>
+          <div className="sign-hint" style={{ "--sign": color } as React.CSSProperties}>
+            {hint ?? text}
+            <span className="sign-hint__go">↗</span>
+          </div>
+        </Html>
+      )}
     </group>
   );
 }
@@ -575,6 +584,77 @@ function FloorStrip({ on, mood }: { on: boolean; mood: Mood | null }) {
   );
 }
 
+const HORSE_S = 0.19;
+const horsePts = (pts: [number, number][]) => pts.map(([x, y]) => new THREE.Vector3(x * HORSE_S, y * HORSE_S, 0));
+const HORSE_BODY = new THREE.CatmullRomCurve3(
+  horsePts([
+    [0.3, -0.5], [0.27, -0.22], [0.2, 0.02], [0.12, 0.22], [0.1, 0.36], [0.16, 0.53], [0.03, 0.42],
+    [-0.06, 0.38], [-0.2, 0.26], [-0.33, 0.1], [-0.42, 0], [-0.43, -0.09], [-0.35, -0.14],
+    [-0.22, -0.1], [-0.1, -0.06], [-0.04, -0.2], [-0.08, -0.5],
+  ]),
+  false,
+  "centripetal",
+);
+const HORSE_DETAILS = [
+  new THREE.EllipseCurve(-0.1 * HORSE_S, 0.2 * HORSE_S, 0.032 * HORSE_S, 0.032 * HORSE_S, 0, Math.PI * 2),
+  new THREE.CatmullRomCurve3(horsePts([[-0.37, 0.02], [-0.33, -0.03], [-0.36, -0.07]])),
+].map((c) => (c instanceof THREE.EllipseCurve ? new THREE.CatmullRomCurve3(c.getPoints(16).map((p) => new THREE.Vector3(p.x, p.y, 0)), true) : c));
+const HORSE_FLAMES = [
+  [[0.12, 0.3], [0.26, 0.36], [0.3, 0.46], [0.44, 0.58]],
+  [[0.18, 0.1], [0.34, 0.14], [0.4, 0.26], [0.56, 0.36]],
+  [[0.24, -0.08], [0.4, -0.06], [0.48, 0.04], [0.62, 0.12]],
+  [[0.28, -0.28], [0.42, -0.26], [0.5, -0.18], [0.6, -0.1]],
+].map((p) => new THREE.CatmullRomCurve3(horsePts(p as [number, number][]), false, "centripetal"));
+const HORSE_TONGUES = [
+  [[0.22, 0.24], [0.3, 0.3], [0.34, 0.38]],
+  [[0.27, 0.04], [0.38, 0.1], [0.44, 0.18]],
+  [[0.32, -0.16], [0.44, -0.12], [0.5, -0.04]],
+].map((p) => new THREE.CatmullRomCurve3(horsePts(p as [number, number][]), false, "centripetal"));
+
+/** Fire horse — a neon line glyph instead of a caption. */
+function HorseGlyph({ color, position, rotationY, party, power }: { color: string; position: Vec3; rotationY: number; party: boolean; power: boolean }) {
+  const life = useLife("fire", party, false, power, ignitionDelay(position));
+  const level = useRef(1);
+  const flame = useRef(1);
+  const hue = useMemo(() => new THREE.Color(color), [color]);
+  const hot = useMemo(() => new THREE.Color("#ffc94a"), []);
+  const spill = useRef<THREE.MeshBasicMaterial>(null);
+  useFrame(({ clock }, dt) => {
+    const t = clock.elapsedTime;
+    const l = life(t, dt);
+    level.current = l;
+    flame.current = l * (0.78 + 0.22 * Math.abs(Math.sin(t * 7.3) * Math.sin(t * 3.1 + 1)));
+    if (spill.current) spill.current.opacity = 0.36 * l;
+  });
+  const w = 0.24;
+  const h = 0.235;
+  const lift = 0.026;
+  return (
+    <group position={position} rotation-y={rotationY}>
+      <mesh position-z={0.002} renderOrder={5}>
+        <planeGeometry args={[w * 1.8, h * 1.9]} />
+        <meshBasicMaterial ref={spill} map={getSpill()} color={hue} transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+      </mesh>
+      <RoundedBox args={[w, h, 0.01]} radius={0.006} smoothness={3} position-z={lift - 0.01}>
+        <meshStandardMaterial color="#231d30" emissive="#0e0a18" emissiveIntensity={1} metalness={0.55} roughness={0.35} />
+      </RoundedBox>
+      <Standoffs w={w - 0.03} h={h - 0.03} depth={lift - 0.015} />
+      <group position={[-0.02, 0, lift]}>
+        <Tube curve={HORSE_BODY} color={hue} level={level} radius={0.0032} segments={120} />
+        {HORSE_DETAILS.map((c, i) => (
+          <Tube key={`d${i}`} curve={c} color={hue} level={level} radius={0.0026} segments={24} />
+        ))}
+        {HORSE_FLAMES.map((c, i) => (
+          <Tube key={`f${i}`} curve={c} color={hue} level={flame} radius={0.003} segments={40} />
+        ))}
+        {HORSE_TONGUES.map((c, i) => (
+          <Tube key={`t${i}`} curve={c} color={hot} level={flame} radius={0.0024} segments={24} />
+        ))}
+      </group>
+    </group>
+  );
+}
+
 const SPOTS = {
   dream: { pos: [-WALL, 0.43, 0] as Vec3, color: "#b46bff" },
   wantom: { pos: [-WALL, -0.3, 0.36] as Vec3, color: "#ff7fa8" },
@@ -716,7 +796,7 @@ export function CalmInterior({ mood, lit, onEnter, neon = true, strip = true }: 
 
       <NeonSign text="DREAMROOM" font={monoton} size={0.1} color={SPOTS.dream.color} position={SPOTS.dream.pos} rotationY={L} mode="breathe" mount="acrylic" party={party} power={neon} spacing={0.04} />
       <NeonSign text="wantom." font={pacifico} size={0.075} color={SPOTS.wantom.color} position={SPOTS.wantom.pos} rotationY={L} mount="raw" party={party} power={neon} />
-      <NeonSign text="Огненная Лошадь" font={unboundedCyr} size={0.036} color={SPOTS.horse.color} position={SPOTS.horse.pos} rotationY={L} mode="fire" mount="plate" party={party} power={neon} />
+      <HorseGlyph color={SPOTS.horse.color} position={SPOTS.horse.pos} rotationY={L} party={party} power={neon} />
 
       <NeonSign
         text="GitHub"
@@ -726,6 +806,7 @@ export function CalmInterior({ mood, lit, onEnter, neon = true, strip = true }: 
         position={SPOTS.github.pos}
         rotationY={R}
         href={URLS.github}
+        hint="GitHub · все проекты"
         mount="raw"
         frame
         party={party} power={neon}
@@ -739,6 +820,7 @@ export function CalmInterior({ mood, lit, onEnter, neon = true, strip = true }: 
         position={SPOTS.updown.pos}
         rotationY={R}
         href={URLS.updown}
+        hint="Up&Down · играть на up2down.ru"
         mode="flicker"
         mount="plate"
         party={party} power={neon}
@@ -749,7 +831,7 @@ export function CalmInterior({ mood, lit, onEnter, neon = true, strip = true }: 
           </>
         )}
       />
-      <NeonSign text="Mult-terra" font={comfortaa} size={0.058} color={SPOTS.mult.color} position={SPOTS.mult.pos} rotationY={R} href={URLS.mult} mount="acrylic" party={party} power={neon} />
+      <NeonSign text="Mult-terra" font={comfortaa} size={0.058} color={SPOTS.mult.color} position={SPOTS.mult.pos} rotationY={R} href={URLS.mult} hint="Mult-terra · код на GitHub" mount="acrylic" party={party} power={neon} />
 
       <NeonSign
         text="Cosmos of Hopes"
@@ -759,6 +841,7 @@ export function CalmInterior({ mood, lit, onEnter, neon = true, strip = true }: 
         position={SPOTS.cosmos.pos}
         rotationY={Math.PI}
         href={URLS.cosmos}
+        hint="Cosmos of Hopes · открыть"
         mount="raw"
         party={party} power={neon}
         extra={(b) => (
@@ -776,6 +859,7 @@ export function CalmInterior({ mood, lit, onEnter, neon = true, strip = true }: 
         position={SPOTS.protext.pos}
         rotationY={Math.PI}
         href={URLS.protext}
+        hint="ProText · код на GitHub"
         mount="plate"
         party={party} power={neon}
         extra={(b, c, level) => <Cursor x={b.w / 2 + 0.018} color={c} level={level} />}

@@ -827,6 +827,7 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
             const variant = switches[i] ? "off" : "on";
             if (i === 0) requestGlance("neon", variant, variant === "on" ? 3.1 : 2.1);
             if (i === 1) requestGlance("strip", variant, variant === "on" ? 2.4 : 2.1);
+            if (i === 2) requestGlance("sway", variant, variant === "on" ? 4.6 : 3.2);
           }}
           sway={switches[2]}
           interior={
