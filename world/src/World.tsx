@@ -14,6 +14,27 @@ import { ANCHORS, CalmInterior, GLANCE, GLANCE_POSES, MOODS, RoomSchema, request
 import { MOOD_GLYPHS, SWITCH_GLYPHS } from "./PanelGlyphs";
 import { swayAt } from "./swayState";
 import { SoftSparkles } from "./SoftSparkles";
+import { setHouseListener } from "./audio/engine";
+import { playCue } from "./audio/cues";
+import { setMusicMood } from "./audio/music";
+
+const houseLocal = new THREE.Vector3();
+const houseInv = new THREE.Matrix4();
+
+function HouseListener() {
+  const camera = useThree((s) => s.camera);
+  useFrame(() => {
+    const room = ANCHORS.room;
+    if (!room) return;
+    houseInv.copy(room.matrixWorld).invert();
+    houseLocal.copy(camera.position).applyMatrix4(houseInv);
+    const edge = Math.max(Math.abs(houseLocal.x), Math.abs(houseLocal.z));
+    const inside = 1 - THREE.MathUtils.smoothstep(edge, 0.78, 0.98);
+    const near = Math.pow(THREE.MathUtils.clamp(1 - (houseLocal.length() - 1.5) / 10, 0, 1), 1.6);
+    setHouseListener(near, inside);
+  });
+  return null;
+}
 
 const MOOD_COLORS = MOODS.map((m) => m.key);
 const MOOD_NAMES = MOODS.map((m) => m.name);
@@ -724,7 +745,7 @@ interface WorldProps {
   onSwitch: (i: number) => void;
 }
 
-const SWITCH_LABELS = ["Неон", "Лента", "Качка"];
+const SWITCH_LABELS = ["Неон", "Лента", "Качка", "Музыка"];
 
 function SceneLights({ inside }: { inside: boolean }) {
   const ambient = useRef<THREE.AmbientLight>(null);
@@ -761,9 +782,13 @@ function DevProbe() {
 
 export default function World({ onSection, active, lift, onLift, inspect, inside, mood, onMood, focus, onFocus, onEnter, switches, onSwitch }: WorldProps) {
   const [deep, setDeep] = useState(false);
+  const wasInside = useRef(inside);
   useEffect(() => {
     if (!inside) resetGlances();
+    if (wasInside.current !== inside) playCue(inside ? "door.enter" : "door.exit", { mood: Math.max(0, mood) });
+    wasInside.current = inside;
   }, [inside]);
+  useEffect(() => setMusicMood(mood), [mood]);
   return (
     <>
       {import.meta.env.DEV && <DevProbe />}
@@ -823,7 +848,9 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
           switchGlyphs={SWITCH_GLYPHS}
           onPanelButton={(i) => {
             if (!inside) return;
-            onMood(i === mood ? -1 : i);
+            const next = i === mood ? -1 : i;
+            playCue("panel.button", { mood: next });
+            onMood(next);
             requestGlance("light");
           }}
           onPanelFocus={inside ? () => onFocus(!focus) : undefined}
@@ -834,6 +861,7 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
           switchLabels={SWITCH_LABELS}
           onSwitch={(i) => {
             if (!inside) return;
+            playCue("panel.lever", { on: !switches[i] });
             onSwitch(i);
             const variant = switches[i] ? "off" : "on";
             if (i === 0) requestGlance("neon", variant, variant === "on" ? 3.1 : 2.1);
@@ -853,6 +881,7 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
         />
       </Place>
 
+      <HouseListener />
       <CameraRig onSection={onSection} inspect={inspect} inside={inside} focus={focus} onFocusExit={() => onFocus(false)} onDeep={setDeep} />
 
       <EffectComposer multisampling={0}>

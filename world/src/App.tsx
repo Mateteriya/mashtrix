@@ -6,6 +6,9 @@ import { IS_OPEN, SECTIONS, type Lift } from "./sections";
 import type { EscalatorDirection } from "./buildings/RegretRecyclingStation";
 import { ControlsBar } from "./Controls";
 import { MOODS } from "./Interior";
+import { SoundButton, useSoundSettings } from "./audio/SoundButton";
+import { installAudioUnlock, setSoundSettings } from "./audio/engine";
+import { startMusic } from "./audio/music";
 
 const NAV: Record<string, string> = {
   intro: "начало",
@@ -136,6 +139,11 @@ export default function App() {
   const [mood, setMood] = useState(0);
   const [focus, setFocus] = useState(false);
   const [switches, setSwitches] = useState([true, true, true]);
+  const sound = useSoundSettings();
+  useEffect(() => {
+    startMusic();
+    return installAudioUnlock();
+  }, []);
   const [dpr, setDpr] = useState(() => Math.min(1.25, MAX_DPR));
   const active = SECTIONS[index]?.id ?? "intro";
   const enter = () => {
@@ -186,8 +194,8 @@ export default function App() {
               focus={focus}
               onFocus={setFocus}
               onEnter={enter}
-              switches={switches}
-              onSwitch={(i) => setSwitches((s) => s.map((v, j) => (j === i ? !v : v)))}
+              switches={[...switches, sound.music]}
+              onSwitch={(i) => (i === 3 ? setSoundSettings({ music: !sound.music }) : setSwitches((s) => s.map((v, j) => (j === i ? !v : v))))}
             />
             <Scroll html style={{ width: "100vw" }}>
               <Panels lift={lift} onLift={setLift} inspect={inspect || inside} onInspect={() => setInspect(true)} onEnter={enter} />
@@ -201,6 +209,7 @@ export default function App() {
           <img src="./favicon.png" alt="" />
           Mashter
         </button>
+        <div className="topbar-right">
         <nav className="dots" aria-label="Разделы острова">
           {SECTIONS.map((s, i) => (
             <button key={s.id} className={i === index ? "dot is-active" : "dot"} onClick={() => goToSection(s.id)} title={s.kicker}>
@@ -213,6 +222,8 @@ export default function App() {
             </a>
           )}
         </nav>
+        <SoundButton />
+        </div>
       </header>
       {inspect && (
         <ControlsBar mode="inspect" title="Свободный облёт" note="Кнопки на зданиях нажимаются по-настоящему" action="Вернуть описание" onAction={() => setInspect(false)} />

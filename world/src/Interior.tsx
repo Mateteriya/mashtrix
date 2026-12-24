@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Html, Line, RoundedBox, Text } from "@react-three/drei";
 import { URLS } from "./sections";
+import { playCue } from "./audio/cues";
 import monoton from "@fontsource/monoton/files/monoton-latin-400-normal.woff?url";
 import pacifico from "@fontsource/pacifico/files/pacifico-latin-400-normal.woff?url";
 import orbitron from "@fontsource/orbitron/files/orbitron-latin-700-normal.woff?url";
@@ -117,6 +118,7 @@ function useLife(mode: Mode, party: boolean, hover: boolean, power = true, delay
 function open(href: string | undefined, e: ThreeEvent<MouseEvent>) {
   e.stopPropagation();
   if (!href || e.delta > 6) return;
+  playCue("link.open");
   if (href.startsWith("mailto:")) window.location.href = href;
   else window.open(href, "_blank", "noopener");
 }

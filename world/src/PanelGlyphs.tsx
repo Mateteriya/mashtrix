@@ -15,10 +15,10 @@ const wave = (y: number, amp: number, n = 24): P[] =>
     return [x, y + Math.sin(x * Math.PI * 1.5) * amp];
   });
 
-export type GlyphKind = "dusk" | "crystal" | "lagoon" | "flamingo" | "deep" | "party" | "neon" | "strip" | "sway";
+export type GlyphKind = "dusk" | "crystal" | "lagoon" | "flamingo" | "deep" | "party" | "neon" | "strip" | "sway" | "music";
 
 export const MOOD_GLYPHS: GlyphKind[] = ["dusk", "crystal", "lagoon", "flamingo", "deep", "party"];
-export const SWITCH_GLYPHS: GlyphKind[] = ["neon", "strip", "sway"];
+export const SWITCH_GLYPHS: GlyphKind[] = ["neon", "strip", "sway", "music"];
 
 const SHAPES: Record<GlyphKind, P[][]> = {
   dusk: [[[-1, -0.45], [1, -0.45]], arc(0, -0.45, 0.62, 0, Math.PI), [[0, 0.45], [0, 0.95]], [[-0.62, 0.35], [-0.88, 0.62]], [[0.62, 0.35], [0.88, 0.62]]],
@@ -30,6 +30,7 @@ const SHAPES: Record<GlyphKind, P[][]> = {
   neon: [[[-0.3, 1], [0.25, 0.12], [-0.2, 0.12], [0.35, -1]]],
   strip: [[[-0.85, -0.65], [0.85, -0.65], [0.85, 0.65], [-0.85, 0.65], [-0.85, -0.65]], [[-0.45, 0], [0.45, 0]]],
   sway: [arc(0, 0.9, 1.25, -Math.PI * 0.68, -Math.PI * 0.32), [[0, 0.9], [0, -0.35]], arc(0, -0.55, 0.2, 0, Math.PI * 2, 14)],
+  music: [arc(-0.45, -0.62, 0.3, 0, Math.PI * 2, 16), [[-0.15, -0.62], [-0.15, 0.85], [0.6, 1], [0.6, -0.35]], arc(0.3, -0.35, 0.3, 0, Math.PI * 2, 16)],
 };
 
 export const PanelGlyph = memo(function PanelGlyph({ kind, size, color, lit, y }: { kind: GlyphKind; size: number; color: string; lit: boolean; y: number }) {

@@ -5,6 +5,7 @@ import { Html, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import { PanelGlyph, type GlyphKind } from '../PanelGlyphs';
 import { SWAY, SWAY_AMP, swayAt } from '../swayState';
+import { playCue } from '../audio/cues';
 
 // ——— Ручей ———
 const STREAM_WIDTH = 0.95;
@@ -445,7 +446,7 @@ const PanelSwitch = React.memo(function PanelSwitch({ x, on, label, glyph, onTog
         <meshBasicMaterial color={on ? [0.4, 2.4, 0.9] : [0.6, 0.12, 0.15]} toneMapped={false} />
       </mesh>
       <mesh position={[0, -0.012, 0.03]}>
-        <planeGeometry args={[0.052, 0.075]} />
+        <planeGeometry args={[0.045, 0.075]} />
         <meshBasicMaterial visible={false} />
       </mesh>
       {glyph && <PanelGlyph kind={glyph} size={0.0075} y={-0.036} color="#ffd37a" lit={on} />}
@@ -2102,7 +2103,10 @@ export default function CalmPowerStation({
       const crossedDown =
         prevY >= touchThreshold - margin && newY <= touchThreshold + margin && newY < prevY;
 
-      if (crossedDown) lastImpactTimeRef.current = time;
+      if (crossedDown) {
+        lastImpactTimeRef.current = time;
+        playCue("sway.splash", { strength: 0.4 + 0.6 * swayLevelRef.current });
+      }
 
       const slots = rippleSlotsRef.current;
       if (crossedDown) {
@@ -3591,7 +3595,7 @@ export default function CalmPowerStation({
             const leverH = 0.028;
             const nButtons = 6;
             const nLeds = 8;
-            const nLevers = 3;
+            const nLevers = 4;
             const spacing = panelW / (nButtons + 2);
             const frontFaceZ = panelThickness / 2;
             panelBaseYRef.current = panelFloatY;
@@ -3672,7 +3676,7 @@ export default function CalmPowerStation({
                 {Array.from({ length: nLevers }, (_, i) => (
                   <group key={`lev-${i}`} position-z={frontFaceZ}>
                     <PanelSwitch
-                      x={PANEL_SCREEN_X + (i - 1) * 0.056}
+                      x={PANEL_SCREEN_X + (i - (nLevers - 1) / 2) * 0.047}
                       on={switches?.[i] ?? true}
                       label={switchLabels?.[i]}
                       glyph={seeThrough ? switchGlyphs?.[i] ?? 'neon' : undefined}
