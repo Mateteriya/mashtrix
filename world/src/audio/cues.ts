@@ -63,6 +63,27 @@ function hiss(ctx: AudioContext, out: AudioNode, t: number, dur: number, peak: n
   src.stop(t + dur + 0.05);
 }
 
+/** A slow wash of water: lowpassed noise that rises gently and recedes, no sharp onset. */
+function swell(ctx: AudioContext, out: AudioNode, t: number, dur: number, peak: number, from: number, to: number) {
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuffer(ctx);
+  src.loop = true;
+  src.playbackRate.value = 0.5 + Math.random() * 0.15;
+  const f = ctx.createBiquadFilter();
+  f.type = "lowpass";
+  f.Q.value = 0.3;
+  f.frequency.setValueAtTime(from * 0.7, t);
+  f.frequency.linearRampToValueAtTime(from, t + dur * 0.35);
+  f.frequency.exponentialRampToValueAtTime(to, t + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(peak, t + dur * 0.38);
+  g.gain.setTargetAtTime(0, t + dur * 0.42, dur * 0.18);
+  src.connect(f).connect(g).connect(out);
+  src.start(t, Math.random() * 0.8);
+  src.stop(t + dur + 0.6);
+}
+
 const SYNTH: Record<CueId, (ctx: AudioContext, out: AudioNode, t: number, o: CueOptions) => void> = {
   "panel.button": (ctx, out, t, o) => {
     const root = moodRoot(o.mood ?? 0);
@@ -78,9 +99,8 @@ const SYNTH: Record<CueId, (ctx: AudioContext, out: AudioNode, t: number, o: Cue
   },
   "sway.splash": (ctx, out, t, o) => {
     const s = o.strength ?? 1;
-    hiss(ctx, out, t, 1.1, 0.22 * s, "bandpass", 1100, 280, 0.9);
-    hiss(ctx, out, t + 0.06, 0.5, 0.08 * s, "highpass", 3500, 1800);
-    tone(ctx, out, 210, t + 0.02, 0.07 * s, 0.35, "sine", 120);
+    swell(ctx, out, t, 2.4, 0.2 * s, 520, 180);
+    swell(ctx, out, t + 0.9, 2.2, 0.09 * s, 380, 150);
   },
   "door.enter": (ctx, out, t, o) => {
     const root = moodRoot(o.mood ?? 0);

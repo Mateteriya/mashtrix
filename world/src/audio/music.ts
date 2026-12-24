@@ -7,11 +7,11 @@ import { audio, getSoundSettings, houseAudible, loadBuffer, onAudioReady } from 
  * While `src` is null a generated placeholder in the same key and tempo plays.
  */
 export const MOOD_SCORES: { name: string; root: number; minor: boolean; bpm: number; src: string | null }[] = [
-  { name: "Сумерки", root: 62, minor: false, bpm: 74, src: null },
-  { name: "Аметист", root: 57, minor: true, bpm: 70, src: null },
-  { name: "Лагуна", root: 64, minor: false, bpm: 78, src: null },
-  { name: "Фламинго", root: 65, minor: false, bpm: 84, src: null },
-  { name: "Глубина", root: 60, minor: true, bpm: 64, src: null },
+  { name: "Сумерки", root: 62, minor: false, bpm: 68, src: null },
+  { name: "Аметист", root: 57, minor: true, bpm: 64, src: null },
+  { name: "Лагуна", root: 64, minor: false, bpm: 70, src: null },
+  { name: "Фламинго", root: 65, minor: false, bpm: 74, src: null },
+  { name: "Глубина", root: 60, minor: true, bpm: 58, src: null },
   { name: "Праздник", root: 67, minor: false, bpm: 108, src: null },
 ];
 
@@ -58,10 +58,39 @@ function voice(ctx: AudioContext, out: AudioNode, hz: number, t: number, dur: nu
   o.stop(t + Math.max(attack, dur) + release + 0.05);
 }
 
+const echoes = new WeakMap<AudioContext, AudioNode>();
+
+/** Soft tape-like echo: the calm moods send their bells here. */
+function echoSend(ctx: AudioContext, out: AudioNode): AudioNode {
+  let input = echoes.get(ctx);
+  if (!input) {
+    const send = ctx.createGain();
+    const delay = ctx.createDelay(2);
+    delay.delayTime.value = 0.46;
+    const fb = ctx.createGain();
+    fb.gain.value = 0.36;
+    const tone = ctx.createBiquadFilter();
+    tone.type = "lowpass";
+    tone.frequency.value = 1500;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.55;
+    send.connect(delay);
+    delay.connect(tone).connect(fb).connect(delay);
+    tone.connect(wet).connect(out);
+    echoes.set(ctx, send);
+    input = send;
+  }
+  return input;
+}
+
+/** Calm moods: rests, ringing bells, velocity drift; the party mood keeps the busy arpeggio. */
+const CALM_STEPS: (number | null)[] = [0, null, 2, 1, null, 2, null, 1];
+
 function scheduleBar(mood: number, index: number, t0: number) {
   const g = audio();
   if (!g) return;
   const s = MOOD_SCORES[mood];
+  const calm = mood !== 5;
   const beat = 60 / s.bpm;
   const barDur = beat * 4;
   const chord = (s.minor ? PROG.minor : PROG.major)[index % 4];
@@ -69,24 +98,44 @@ function scheduleBar(mood: number, index: number, t0: number) {
 
   const warm = ctx.createBiquadFilter();
   warm.type = "lowpass";
-  warm.frequency.value = 1900;
+  warm.frequency.value = calm ? 1300 : 1900;
   warm.connect(g.music);
-  setTimeout(() => warm.disconnect(), (barDur + 3) * 1000 + (t0 - ctx.currentTime) * 1000);
+  const bells = ctx.createBiquadFilter();
+  bells.type = "lowpass";
+  bells.frequency.value = calm ? 2400 : 8000;
+  bells.connect(g.music);
+  if (calm) bells.connect(echoSend(ctx, g.music));
+  setTimeout(() => {
+    warm.disconnect();
+    bells.disconnect();
+  }, (barDur + 4) * 1000 + (t0 - ctx.currentTime) * 1000);
 
   for (const n of chord) {
     const hz = midiHz(s.root - 12 + n);
-    voice(ctx, warm, hz, t0, barDur, "triangle", 0.03, 0.9, 1.6);
-    voice(ctx, warm, hz, t0, barDur, "sine", 0.03, 1.1, 1.8, 7);
+    voice(ctx, warm, hz, t0, barDur, "triangle", calm ? 0.026 : 0.03, calm ? 1.6 : 0.9, calm ? 2.4 : 1.6);
+    voice(ctx, warm, hz, t0, barDur, "sine", calm ? 0.03 : 0.03, calm ? 1.9 : 1.1, calm ? 2.6 : 1.8, 7);
   }
-  for (const b of [0, 2]) voice(ctx, warm, midiHz(s.root - 24 + chord[0]), t0 + b * beat, beat * 0.9, "sine", 0.09, 0.02, 0.5);
+  const bassHz = midiHz(s.root - 24 + chord[0]);
+  if (calm) voice(ctx, warm, bassHz, t0, barDur * 0.8, "sine", 0.055, 0.25, 1.2);
+  else for (const b of [0, 2]) voice(ctx, warm, bassHz, t0 + b * beat, beat * 0.9, "sine", 0.09, 0.02, 0.5);
 
   if (index % 4 === 3) {
     const at = [0, 1, 1.5];
-    MOTIF.forEach((m, i) => voice(ctx, g.music, midiHz(s.root + m), t0 + at[i] * beat, i === 2 ? beat * 2 : beat * 0.45, "triangle", 0.05, 0.015, 0.9));
+    MOTIF.forEach((m, i) =>
+      voice(ctx, bells, midiHz(s.root + m), t0 + at[i] * beat, i === 2 ? beat * 2 : beat * 0.45, calm ? "sine" : "triangle", calm ? 0.04 : 0.05, calm ? 0.03 : 0.015, calm ? 1.6 : 0.9),
+    );
+    return;
+  }
+  if (calm) {
+    CALM_STEPS.forEach((p, i) => {
+      if (p === null) return;
+      const vel = 0.016 + 0.01 * Math.abs(Math.sin(index * 1.7 + i * 2.3));
+      voice(ctx, bells, midiHz(s.root + chord[p]), t0 + i * beat * 0.5, beat * 0.15, "sine", vel, 0.025, 1.1);
+    });
     return;
   }
   const pattern = [0, 1, 2, 1, 0, 2, 1, 2];
-  pattern.forEach((p, i) => voice(ctx, g.music, midiHz(s.root + chord[p]), t0 + i * beat * 0.5, beat * 0.2, "sine", 0.028, 0.01, 0.55));
+  pattern.forEach((p, i) => voice(ctx, bells, midiHz(s.root + chord[p]), t0 + i * beat * 0.5, beat * 0.2, "sine", 0.028, 0.01, 0.55));
 }
 
 function stopFile(t: number) {
@@ -142,11 +191,13 @@ function tick() {
   }
 }
 
+const timer = globalThis as unknown as { __mashterMusicTimer?: ReturnType<typeof setInterval> };
 let started = false;
 export function startMusic() {
   if (started) return;
   started = true;
   onAudioReady(() => {
-    setInterval(tick, 110);
+    if (timer.__mashterMusicTimer) clearInterval(timer.__mashterMusicTimer);
+    timer.__mashterMusicTimer = setInterval(tick, 110);
   });
 }

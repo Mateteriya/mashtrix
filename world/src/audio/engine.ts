@@ -12,25 +12,39 @@ function loadSettings(): SoundSettings {
   return { music: true, sfx: true };
 }
 
-let settings = loadSettings();
-const listeners = new Set<(s: SoundSettings) => void>();
+type Shared = {
+  settings: SoundSettings;
+  listeners: Set<(s: SoundSettings) => void>;
+  graph: Graph | null;
+  ready: Set<(g: Graph) => void>;
+  house: { near: number; inside: number };
+};
+
+/** One audio state per page, even when hot reload loads a second copy of this module. */
+const shared: Shared = ((globalThis as unknown as { __mashterAudio?: Shared }).__mashterAudio ??= {
+  settings: loadSettings(),
+  listeners: new Set(),
+  graph: null,
+  ready: new Set(),
+  house: { near: 0, inside: 0 },
+});
 
 export function getSoundSettings(): SoundSettings {
-  return settings;
+  return shared.settings;
 }
 
 export function setSoundSettings(patch: Partial<SoundSettings>) {
-  settings = { ...settings, ...patch };
+  shared.settings = { ...shared.settings, ...patch };
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(shared.settings));
   } catch {}
   applyBusLevels();
-  listeners.forEach((l) => l(settings));
+  shared.listeners.forEach((l) => l(shared.settings));
 }
 
 export function subscribeSoundSettings(cb: (s: SoundSettings) => void): () => void {
-  listeners.add(cb);
-  return () => listeners.delete(cb);
+  shared.listeners.add(cb);
+  return () => shared.listeners.delete(cb);
 }
 
 type Graph = {
@@ -42,12 +56,6 @@ type Graph = {
   sfx: GainNode;
   house: GainNode;
 };
-
-let graph: Graph | null = null;
-const readyListeners = new Set<(g: Graph) => void>();
-
-/** Same house state the music and the splash both read. */
-const house = { near: 0, inside: 0 };
 
 function build(): Graph | null {
   const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -78,22 +86,24 @@ function build(): Graph | null {
 }
 
 function applyBusLevels() {
-  if (!graph) return;
-  const t = graph.ctx.currentTime;
-  graph.music.gain.setTargetAtTime(settings.music ? 0.55 : 0, t, 0.35);
-  graph.sfx.gain.setTargetAtTime(settings.sfx ? 1 : 0, t, 0.05);
+  const g = shared.graph;
+  if (!g) return;
+  const t = g.ctx.currentTime;
+  g.music.gain.setTargetAtTime(shared.settings.music ? 0.55 : 0, t, 0.35);
+  g.sfx.gain.setTargetAtTime(shared.settings.sfx ? 1 : 0, t, 0.05);
 }
 
 /** Browsers start audio only after a gesture: the first pointer or key press anywhere wakes the graph. */
 export function installAudioUnlock() {
   const wake = () => {
-    if (!graph) {
-      graph = build();
-      if (!graph) return;
+    if (!shared.graph) {
+      const g = build();
+      if (!g) return;
+      shared.graph = g;
       applyBusLevels();
-      readyListeners.forEach((l) => l(graph!));
+      shared.ready.forEach((l) => l(g));
     }
-    if (graph.ctx.state === "suspended") void graph.ctx.resume();
+    if (shared.graph.ctx.state !== "running") void shared.graph.ctx.resume();
   };
   window.addEventListener("pointerdown", wake, { capture: true });
   window.addEventListener("keydown", wake, { capture: true });
@@ -104,13 +114,19 @@ export function installAudioUnlock() {
 }
 
 export function onAudioReady(cb: (g: Graph) => void): () => void {
-  if (graph) cb(graph);
-  readyListeners.add(cb);
-  return () => readyListeners.delete(cb);
+  if (shared.graph) cb(shared.graph);
+  shared.ready.add(cb);
+  return () => shared.ready.delete(cb);
 }
 
 export function audio(): Graph | null {
-  return graph && graph.ctx.state === "running" ? graph : null;
+  const g = shared.graph;
+  if (!g) return null;
+  if (g.ctx.state !== "running") {
+    void g.ctx.resume();
+    return null;
+  }
+  return g;
 }
 
 /**
@@ -118,18 +134,19 @@ export function audio(): Graph | null {
  * `inside` 0..1 opens the wall filter (music is heard through the walls from outside).
  */
 export function setHouseListener(near: number, inside: number) {
-  house.near = near;
-  house.inside = inside;
-  if (!graph) return;
-  const t = graph.ctx.currentTime;
+  shared.house.near = near;
+  shared.house.inside = inside;
+  const g = shared.graph;
+  if (!g) return;
+  const t = g.ctx.currentTime;
   const hz = MUFFLED_HZ * Math.pow(OPEN_HZ / MUFFLED_HZ, inside);
-  graph.musicWall.frequency.setTargetAtTime(hz, t, 0.12);
-  graph.musicNear.gain.setTargetAtTime(near * (0.42 + 0.58 * inside), t, 0.12);
-  graph.house.gain.setTargetAtTime(near * (0.55 + 0.45 * inside), t, 0.12);
+  g.musicWall.frequency.setTargetAtTime(hz, t, 0.12);
+  g.musicNear.gain.setTargetAtTime(near * (0.42 + 0.58 * inside), t, 0.12);
+  g.house.gain.setTargetAtTime(near * (0.55 + 0.45 * inside), t, 0.12);
 }
 
 export function houseAudible(): boolean {
-  return house.near > 0.01;
+  return shared.house.near > 0.01;
 }
 
 const buffers = new Map<string, Promise<AudioBuffer | null>>();
@@ -139,7 +156,7 @@ export function loadBuffer(src: string): Promise<AudioBuffer | null> {
   if (!p) {
     p = fetch(src)
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
-      .then((b) => (graph ? graph.ctx.decodeAudioData(b) : null))
+      .then((b) => (shared.graph ? shared.graph.ctx.decodeAudioData(b) : null))
       .catch(() => null);
     buffers.set(src, p);
   }
