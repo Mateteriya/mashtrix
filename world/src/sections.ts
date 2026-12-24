@@ -20,12 +20,20 @@ export interface Lift {
   down: { title: string; lead: string; items: LiftItem[] };
 }
 
+export interface IndexItem {
+  title: string;
+  note: string;
+  href?: string;
+}
+
 export interface Section {
   id: string;
   kicker: string;
   title: string;
   /** Text supports inline links: [label](url) */
   text: string[];
+  index?: IndexItem[];
+  foot?: string;
   links?: Link[];
   lift?: Lift;
   door?: boolean;
@@ -58,7 +66,7 @@ const UP_COMMON: LiftItem[] = [
 
 const DOWN_COMMON: LiftItem[] = [
   { title: "Up&Down", note: "игра в браузере и спрятанная студия: около 23 тыс. строк", href: URLS.updown },
-  { title: "Mult-terra", note: "редактор мультиков: шесть тем, экспорт GIF и видео", href: URLS.mult },
+  { title: "Mult-terra", note: "редактор мультфильмов: шесть тем, экспорт GIF и видео", href: URLS.mult },
   { title: "ProText", note: "офлайн-редактор, где у каждой строки своя история", href: URLS.protext },
   { title: "Cosmos of Hopes", note: "шары желаний и комнаты к Новому 2026", href: URLS.cosmos },
   { title: "Эти 3D-здания", note: "карта квеста на год: маяк, обсерватория, станции" },
@@ -82,8 +90,17 @@ const LIFT: Lift = {
 };
 
 const INTRO = IS_OPEN
-  ? "Днём — техподдержка ServiceDesk Plus. В остальное время — свои продукты: [карточная игра](" + URLS.updown + "), [редактор мультиков](" + URLS.mult + "), сервис желаний, [праздничные миры](" + URLS.cosmos + ")."
-  : "Свои продукты про игру и желания: [карточная игра](" + URLS.updown + "), [редактор мультиков](" + URLS.mult + "), сервис желаний, [праздничные миры](" + URLS.cosmos + "). Каждый доведён до состояния, когда его можно открыть и пользоваться.";
+  ? "Днём — техподдержка ServiceDesk Plus. В остальное время делаю свои продукты — про игру, желания и праздники."
+  : "Делаю свои продукты — про игру, желания и праздники.";
+
+const INTRO_INDEX: IndexItem[] = [
+  { title: "Up&Down", note: "карточная игра онлайн", href: URLS.updown },
+  { title: "Mult-terra", note: "редактор мультфильмов", href: URLS.mult },
+  { title: "wantom", note: "списки желаний и Мечтастер" },
+  { title: "Cosmos of Hopes", note: "шары желаний к Новому году", href: URLS.cosmos },
+  { title: "Путь Огненной Лошади", note: "калькулятор бацзы" },
+  { title: "Мини-игры", note: "несколько начатых, базово работают" },
+];
 
 const ABOUT = IS_OPEN
   ? [
@@ -100,8 +117,10 @@ export const SECTIONS: Section[] = [
     id: "intro",
     kicker: "Мастерская · игра и желания",
     title: "Mashter",
-    text: [INTRO, "Этот остров собран из моих собственных 3D-зданий. Прокрутите — облетим его."],
-    side: "center",
+    text: [INTRO],
+    index: INTRO_INDEX,
+    foot: "Остров собран из моих 3D-зданий — прокрутите, облетим его.",
+    side: "left",
     camera: [0, 9.5, 21],
     target: [0, 0.2, 0],
   },
@@ -121,8 +140,8 @@ export const SECTIONS: Section[] = [
     title: "Вселенная проектов",
     text: [
       `[Up&Down](${URLS.updown}) — карточная игра со спрятанной музыкальной студией и редактором аватарок.`,
-      `[Mult-terra](${URLS.mult}) — редактор мультиков в браузере. [ProText](${URLS.protext}) — офлайн-редактор, где у каждой строки своя история.`,
-      `wantom — списки желаний и Мечтастер. [Cosmos of Hopes](${URLS.cosmos}) и Путь Огненной Лошади — праздничные миры.`,
+      `[Mult-terra](${URLS.mult}) — редактор мультфильмов в браузере. [ProText](${URLS.protext}) — офлайн-редактор, где у каждой строки своя история.`,
+      `wantom — списки желаний и Мечтастер. [Cosmos of Hopes](${URLS.cosmos}) — шары желаний к Новому году. Путь Огненной Лошади — калькулятор бацзы.`,
     ],
     links: [
       { label: "Код Up&Down", href: URLS.updownCode },

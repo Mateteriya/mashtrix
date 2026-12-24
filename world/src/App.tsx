@@ -22,7 +22,8 @@ const MAX_DPR = Math.min(1.5, window.devicePixelRatio || 1);
 
 const external = (href: string) => (href.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : {});
 
-function Rich({ text }: { text: string }) {
+function Rich({ text: raw }: { text: string }) {
+  const text = raw.replace(/ — /g, "\u00a0— ");
   const parts: ReactNode[] = [];
   const re = /\[([^\]]+)\]\(([^)]+)\)/g;
   let last = 0;
@@ -86,24 +87,48 @@ function Panels({ lift, onLift, inspect, onInspect, onEnter }: PanelsProps) {
   return (
     <>
       {SECTIONS.map((s, i) => (
-        <section key={s.id} className={`panel-wrap panel-wrap--${s.side}`} style={{ top: `${i * 100}vh` }}>
-          <article className={`panel${s.lift ? " panel--lift" : ""}${inspect ? " is-away" : ""}`}>
+        <section key={s.id} className={`panel-wrap panel-wrap--${s.side}${i === 0 ? " panel-wrap--hero" : ""}`} style={{ top: `${i * 100}vh` }}>
+          <article className={`panel${i === 0 ? " panel--hero" : ""}${s.lift ? " panel--lift" : ""}${inspect ? " is-away" : ""}`}>
             {i > 0 && (
-              <button className="panel-inspect" onClick={onInspect} title="Свернуть описание и рассмотреть здание">
-                рассмотреть
+              <button className="panel-inspect" onClick={onInspect} title="Свернуть описание и рассмотреть здание" aria-label="Рассмотреть здание">
+                <svg viewBox="0 0 16 16" aria-hidden>
+                  <path d="M2 5.5V2h3.5M10.5 2H14v3.5M14 10.5V14h-3.5M5.5 14H2v-3.5" />
+                  <circle cx="8" cy="8" r="1.6" />
+                </svg>
               </button>
             )}
-            <p className="panel-kicker">{s.kicker}</p>
+            <p className="panel-kicker">
+              <span className="panel-num">{String(i + 1).padStart(2, "0")}</span>
+              {s.kicker}
+            </p>
             <h2 className={i === 0 ? "panel-title panel-title--hero" : "panel-title"}>{s.title}</h2>
             {s.text.map((t, j) => (
               <p key={j} className="panel-text"><Rich text={t} /></p>
             ))}
+            {s.index && (
+              <ul className="panel-index">
+                {s.index.map((item) => (
+                  <li key={item.title}>
+                    {item.href ? (
+                      <a href={item.href} {...external(item.href)}>
+                        {item.title}
+                        <span className="panel-go" aria-hidden>↗</span>
+                      </a>
+                    ) : (
+                      <b>{item.title}</b>
+                    )}
+                    <span>{item.note}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
             {s.lift && <LiftBoard lift={s.lift} direction={lift} onLift={onLift} />}
             {s.links && (
               <div className="panel-links">
                 {s.links.map((l) => (
-                  <a key={l.href} href={l.href} target={l.href.startsWith("http") ? "_blank" : undefined} rel="noreferrer">
+                  <a key={l.href} href={l.href} {...external(l.href)}>
                     {l.label}
+                    {l.href.startsWith("http") && <span className="panel-go" aria-hidden>↗</span>}
                   </a>
                 ))}
               </div>
@@ -113,7 +138,16 @@ function Panels({ lift, onLift, inspect, onInspect, onEnter }: PanelsProps) {
                 Войти в дом
               </button>
             )}
-            {i === 0 && <p className="scroll-cue">Прокрутите вниз</p>}
+            {(s.foot || i === 0) && (
+              <div className="panel-foot">
+                {s.foot && <p><Rich text={s.foot} /></p>}
+                {i === 0 && (
+                  <span className="scroll-cue" aria-hidden>
+                    <span className="scroll-mouse"><i /></span>
+                  </span>
+                )}
+              </div>
+            )}
           </article>
         </section>
       ))}
