@@ -25,6 +25,7 @@ export interface IndexItem {
   note: string;
   href?: string;
   color?: string;
+  tint?: string;
 }
 
 export interface Section {
@@ -95,14 +96,14 @@ const INTRO = IS_OPEN
   : "Делаю свои продукты — редакторы, игры, эксперименты.";
 
 const INTRO_INDEX: IndexItem[] = [
-  { title: "Up&Down", note: "карточная игра: онлайн и офлайн с ИИ", href: URLS.updown, color: "#ffd23f" },
-  { title: "ProText", note: "многофункциональный редактор с удобным хранилищем", href: URLS.protext, color: "#4dffa6" },
-  { title: "Mult-terra", note: "редактор мультфильмов", href: URLS.mult, color: "#ff74d4" },
-  { title: "wantom", note: "списки желаний и Мечтастер", color: "#ff7fa8" },
-  { title: "Cosmos of Hopes", note: "шары желаний и Новый год на расстоянии", href: URLS.cosmos, color: "#79b8ff" },
-  { title: "Путь Огненной Лошади", note: "калькулятор бацзы и квест на год", color: "#ff8a3d" },
-  { title: "Мини-игры", note: "несколько начатых, базово работают", color: "#b46bff" },
-  { title: "Музыкальный редактор", note: "персональная озвучка для своих проектов", color: "#22e6c4" },
+  { title: "Up&Down", note: "карточная игра: онлайн и офлайн с ИИ", href: URLS.updown, color: "#ffd23f", tint: "#ff8f3f" },
+  { title: "ProText", note: "многофункциональный редактор с удобным хранилищем", href: URLS.protext, color: "#3dffb0", tint: "#3de0ff" },
+  { title: "Mult-terra", note: "редактор мультфильмов", href: URLS.mult, color: "#ff6ad5", tint: "#b98bff" },
+  { title: "wantom", note: "списки желаний и оригинальный Мечтастер", color: "#ff5f8f", tint: "#ffb38a" },
+  { title: "Cosmos of Hopes", note: "шары желаний к Новому году и удалённый Новый год", href: URLS.cosmos, color: "#7cc4ff", tint: "#c8a6ff" },
+  { title: "Путь Огненной Лошади", note: "калькулятор бацзы и квест на год", color: "#ff7a2f", tint: "#ff3f6c" },
+  { title: "Мини-игры", note: "несколько начатых, базово работают", color: "#c77dff", tint: "#ff7af0" },
+  { title: "Музыкальный редактор", note: "удобный инструмент для персональной озвучки проектов", color: "#2ff3d0", tint: "#b4ff6a" },
 ];
 
 const ABOUT = IS_OPEN
@@ -122,7 +123,7 @@ export const SECTIONS: Section[] = [
     title: "Mashter",
     text: [INTRO],
     index: INTRO_INDEX,
-    foot: "Остров собран из моих 3D-объектов. Прокрутите — облетим каждый.",
+    foot: "Остров собран из моих 3D-объектов — прокрутка вниз проведёт по каждому.",
     side: "center",
     camera: [0, 10.6, 24.5],
     target: [0, 0.2, 0],
