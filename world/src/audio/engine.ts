@@ -60,20 +60,16 @@ type Graph = {
 /**
  * Many sound cards and Bluetooth headsets doze off on pure digital silence and swallow
  * the start of the next sound, so short clicks vanish while the music is off.
- * A noise floor around -82 dBFS keeps the output awake and stays inaudible; quieter
- * would round to zero on a 16-bit output.
+ * A 24 Hz tone at -56 dBFS keeps the output awake: loud enough for silence detectors,
+ * far below the threshold of hearing at that pitch.
  */
 function keepAwake(ctx: AudioContext) {
-  const buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  const src = ctx.createBufferSource();
-  src.buffer = buf;
-  src.loop = true;
+  const o = ctx.createOscillator();
+  o.frequency.value = 24;
   const floor = ctx.createGain();
-  floor.gain.value = 0.00008;
-  src.connect(floor).connect(ctx.destination);
-  src.start();
+  floor.gain.value = 0.0016;
+  o.connect(floor).connect(ctx.destination);
+  o.start();
 }
 
 function build(): Graph | null {

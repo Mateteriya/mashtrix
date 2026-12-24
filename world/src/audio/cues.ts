@@ -12,7 +12,7 @@ type CueOptions = { mood?: number; on?: boolean; strength?: number };
 export const CUES = {
   "panel.button": { where: "Кнопки цвета света на пульте; звучит в тональности нового трека", src: null as string | null, bus: "sfx" as Bus, gain: 0.8 },
   "panel.lever": { where: "Тумблеры пульта: Неон, Лента, Качка, Музыка", src: null as string | null, bus: "sfx" as Bus, gain: 0.9 },
-  "sway.splash": { where: "Качка: домик касается воды, расходятся кольца", src: null as string | null, bus: "house" as Bus, gain: 0.7 },
+  "sway.splash": { where: "Качка: журчание через секунду после того, как домик коснулся воды", src: null as string | null, bus: "house" as Bus, gain: 0.7, delay: 1 },
   "door.enter": { where: "Вход в домик: мотив острова вверх", src: null as string | null, bus: "sfx" as Bus, gain: 0.7 },
   "door.exit": { where: "Выход из домика: мотив острова вниз", src: null as string | null, bus: "sfx" as Bus, gain: 0.55 },
   "link.open": { where: "Клик по вывеске-ссылке перед открытием проекта", src: null as string | null, bus: "sfx" as Bus, gain: 0.6 },
@@ -63,29 +63,38 @@ function hiss(ctx: AudioContext, out: AudioNode, t: number, dur: number, peak: n
   src.stop(t + dur + 0.05);
 }
 
-/** A gentle lap of water: filtered noise that rises softly and recedes, no sharp onset and no rumble below `floor` Hz. */
-function swell(ctx: AudioContext, out: AudioNode, t: number, dur: number, peak: number, from: number, to: number, floor = 0) {
+/** A thin veil of running water: narrow band of noise that fades in and out, no rumble. */
+function trickle(ctx: AudioContext, out: AudioNode, t: number, dur: number, peak: number) {
   const src = ctx.createBufferSource();
   src.buffer = noiseBuffer(ctx);
   src.loop = true;
-  src.playbackRate.value = 0.5 + Math.random() * 0.15;
-  const hp = ctx.createBiquadFilter();
-  hp.type = "highpass";
-  hp.frequency.value = floor;
-  hp.Q.value = 0.4;
+  src.playbackRate.value = 0.7 + Math.random() * 0.1;
   const f = ctx.createBiquadFilter();
-  f.type = "lowpass";
-  f.Q.value = 0.3;
-  f.frequency.setValueAtTime(from * 0.7, t);
-  f.frequency.linearRampToValueAtTime(from, t + dur * 0.35);
-  f.frequency.exponentialRampToValueAtTime(to, t + dur);
+  f.type = "bandpass";
+  f.Q.value = 1.1;
+  f.frequency.setValueAtTime(2100, t);
+  f.frequency.exponentialRampToValueAtTime(1500, t + dur);
   const g = ctx.createGain();
   g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(peak, t + dur * 0.38);
-  g.gain.setTargetAtTime(0, t + dur * 0.42, dur * 0.18);
-  src.connect(hp).connect(f).connect(g).connect(out);
+  g.gain.linearRampToValueAtTime(peak, t + dur * 0.3);
+  g.gain.setTargetAtTime(0, t + dur * 0.4, dur * 0.2);
+  src.connect(f).connect(g).connect(out);
   src.start(t, Math.random() * 0.8);
   src.stop(t + dur + 0.6);
+}
+
+/** One tiny water bubble: a soft sine that slides up, like a drop in a brook. */
+function bubble(ctx: AudioContext, out: AudioNode, t: number, hz: number, peak: number) {
+  const o = ctx.createOscillator();
+  o.frequency.setValueAtTime(hz, t);
+  o.frequency.exponentialRampToValueAtTime(hz * 1.5, t + 0.05);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(peak, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+  o.connect(g).connect(out);
+  o.start(t);
+  o.stop(t + 0.09);
 }
 
 const SYNTH: Record<CueId, (ctx: AudioContext, out: AudioNode, t: number, o: CueOptions) => void> = {
@@ -104,8 +113,12 @@ const SYNTH: Record<CueId, (ctx: AudioContext, out: AudioNode, t: number, o: Cue
   },
   "sway.splash": (ctx, out, t, o) => {
     const s = o.strength ?? 1;
-    swell(ctx, out, t, 1.9, 0.075 * s, 1100, 520, 260);
-    swell(ctx, out, t + 0.75, 1.7, 0.03 * s, 900, 420, 240);
+    trickle(ctx, out, t, 1.6, 0.022 * s);
+    const drops = 5 + Math.round(Math.random() * 3);
+    for (let i = 0; i < drops; i++) {
+      const at = t + 0.1 + (i / drops) * 1.1 + Math.random() * 0.12;
+      bubble(ctx, out, at, 700 + Math.random() * 800, (0.012 + Math.random() * 0.01) * s);
+    }
   },
   "door.enter": (ctx, out, t, o) => {
     const root = moodRoot(o.mood ?? 0);
@@ -126,8 +139,8 @@ const SYNTH: Record<CueId, (ctx: AudioContext, out: AudioNode, t: number, o: Cue
 export function playCue(id: CueId, o: CueOptions = {}) {
   const g = audio();
   if (!g || !getSoundSettings().sfx) return;
-  const cue = CUES[id];
-  const t = g.ctx.currentTime + 0.005;
+  const cue: { src: string | null; bus: Bus; gain: number; delay?: number } = CUES[id];
+  const t = g.ctx.currentTime + 0.005 + (cue.delay ?? 0);
   const out = g.ctx.createGain();
   out.gain.value = cue.gain;
   out.connect(cue.bus === "house" ? g.house : g.sfx);
@@ -140,6 +153,6 @@ export function playCue(id: CueId, o: CueOptions = {}) {
     node.buffer = buf;
     node.playbackRate.value = 0.97 + Math.random() * 0.06;
     node.connect(out);
-    node.start();
+    node.start(Math.max(t, now.ctx.currentTime));
   });
 }
