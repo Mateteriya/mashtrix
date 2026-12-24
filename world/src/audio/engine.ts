@@ -18,6 +18,7 @@ type Shared = {
   graph: Graph | null;
   ready: Set<(g: Graph) => void>;
   house: { near: number; inside: number };
+  awake?: OscillatorNode;
 };
 
 /** One audio state per page, even when hot reload loads a second copy of this module. */
@@ -60,16 +61,18 @@ type Graph = {
 /**
  * Many sound cards and Bluetooth headsets doze off on pure digital silence and swallow
  * the start of the next sound, so short clicks vanish while the music is off.
- * A 24 Hz tone at -56 dBFS keeps the output awake: loud enough for silence detectors,
- * far below the threshold of hearing at that pitch.
+ * A 24 Hz tone at -50 dBFS keeps the output awake: loud enough for silence detectors,
+ * below the threshold of hearing at that pitch.
  */
 function keepAwake(ctx: AudioContext) {
+  shared.awake?.stop();
   const o = ctx.createOscillator();
   o.frequency.value = 24;
   const floor = ctx.createGain();
-  floor.gain.value = 0.0016;
+  floor.gain.value = 0.003;
   o.connect(floor).connect(ctx.destination);
   o.start();
+  shared.awake = o;
 }
 
 function build(): Graph | null {
@@ -178,3 +181,5 @@ export function loadBuffer(src: string): Promise<AudioBuffer | null> {
   }
   return p;
 }
+
+if (shared.graph) keepAwake(shared.graph.ctx);

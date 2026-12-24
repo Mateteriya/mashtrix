@@ -63,35 +63,15 @@ function hiss(ctx: AudioContext, out: AudioNode, t: number, dur: number, peak: n
   src.stop(t + dur + 0.05);
 }
 
-/** A thin veil of running water: narrow band of noise that fades in and out, no rumble. */
-function trickle(ctx: AudioContext, out: AudioNode, t: number, dur: number, peak: number) {
-  const src = ctx.createBufferSource();
-  src.buffer = noiseBuffer(ctx);
-  src.loop = true;
-  src.playbackRate.value = 0.7 + Math.random() * 0.1;
-  const f = ctx.createBiquadFilter();
-  f.type = "bandpass";
-  f.Q.value = 1.1;
-  f.frequency.setValueAtTime(2100, t);
-  f.frequency.exponentialRampToValueAtTime(1500, t + dur);
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(peak, t + dur * 0.3);
-  g.gain.setTargetAtTime(0, t + dur * 0.4, dur * 0.2);
-  src.connect(f).connect(g).connect(out);
-  src.start(t, Math.random() * 0.8);
-  src.stop(t + dur + 0.6);
-}
-
-/** One tiny water bubble: a soft sine that slides up, like a drop in a brook. */
+/** One tiny water drop: a soft sine that slides up, rounded at the start so it never clicks. */
 function bubble(ctx: AudioContext, out: AudioNode, t: number, hz: number, peak: number) {
   const o = ctx.createOscillator();
   o.frequency.setValueAtTime(hz, t);
-  o.frequency.exponentialRampToValueAtTime(hz * 1.5, t + 0.05);
+  o.frequency.exponentialRampToValueAtTime(hz * 1.35, t + 0.05);
   const g = ctx.createGain();
   g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(peak, t + 0.008);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+  g.gain.linearRampToValueAtTime(peak, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
   o.connect(g).connect(out);
   o.start(t);
   o.stop(t + 0.09);
@@ -110,14 +90,14 @@ const SYNTH: Record<CueId, (ctx: AudioContext, out: AudioNode, t: number, o: Cue
     tone(ctx, out, o.on ? 150 : 120, t + 0.012, 0.22, 0.09, "sine", o.on ? 95 : 70);
     tone(ctx, out, o.on ? 1320 : 990, t + 0.03, 0.05, 0.05, "square");
     tone(ctx, out, o.on ? 560 : 470, t + 0.02, 0.07, 0.16, "triangle");
+    tone(ctx, out, o.on ? 880 : 740, t + 0.03, 0.045, 0.45, "sine");
   },
   "sway.splash": (ctx, out, t, o) => {
     const s = o.strength ?? 1;
-    trickle(ctx, out, t, 1.6, 0.022 * s);
-    const drops = 5 + Math.round(Math.random() * 3);
+    const drops = 3 + Math.round(Math.random());
     for (let i = 0; i < drops; i++) {
-      const at = t + 0.1 + (i / drops) * 1.1 + Math.random() * 0.12;
-      bubble(ctx, out, at, 700 + Math.random() * 800, (0.012 + Math.random() * 0.01) * s);
+      const at = t + (i / drops) * 0.5 + Math.random() * 0.08;
+      bubble(ctx, out, at, 950 + Math.random() * 700, (0.007 + Math.random() * 0.006) * s);
     }
   },
   "door.enter": (ctx, out, t, o) => {
