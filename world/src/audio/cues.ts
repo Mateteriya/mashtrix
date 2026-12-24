@@ -20,6 +20,12 @@ export const CUES = {
 
 export type CueId = keyof typeof CUES;
 
+/**
+ * The browser renders audio in ~10 ms bursts ahead of currentTime; a cue scheduled closer than
+ * that can start mid-envelope and a short click comes out almost silent.
+ */
+const LOOKAHEAD = 0.03;
+
 let noise: AudioBuffer | null = null;
 function noiseBuffer(ctx: AudioContext) {
   if (!noise) {
@@ -67,7 +73,7 @@ function hiss(ctx: AudioContext, out: AudioNode, t: number, dur: number, peak: n
 function bubble(ctx: AudioContext, out: AudioNode, t: number, hz: number, peak: number) {
   const o = ctx.createOscillator();
   o.frequency.setValueAtTime(hz, t);
-  o.frequency.exponentialRampToValueAtTime(hz * 1.35, t + 0.05);
+  o.frequency.exponentialRampToValueAtTime(hz * 1.35, t + 0.08);
   const g = ctx.createGain();
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(peak, t + 0.012);
@@ -120,7 +126,7 @@ export function playCue(id: CueId, o: CueOptions = {}) {
   const g = audio();
   if (!g || !getSoundSettings().sfx) return;
   const cue: { src: string | null; bus: Bus; gain: number; delay?: number } = CUES[id];
-  const t = g.ctx.currentTime + 0.005 + (cue.delay ?? 0);
+  const t = g.ctx.currentTime + LOOKAHEAD + (cue.delay ?? 0);
   const out = g.ctx.createGain();
   out.gain.value = cue.gain;
   out.connect(cue.bus === "house" ? g.house : g.sfx);
