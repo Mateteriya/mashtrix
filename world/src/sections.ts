@@ -9,11 +9,8 @@ export interface Link {
   href: string;
 }
 
-export interface LiftItem {
-  title: string;
-  note: string;
-  href?: string;
-}
+
+export type LiftItem = IndexItem;
 
 export interface Lift {
   up: { title: string; lead: string; items: LiftItem[] };
@@ -35,6 +32,8 @@ export interface Section {
   /** Text supports inline links: [label](url) */
   text: string[];
   index?: IndexItem[];
+  /** Floating project stars beside the section text. */
+  stars?: IndexItem[];
   foot?: string;
   links?: Link[];
   lift?: Lift;
@@ -57,6 +56,28 @@ export const URLS = {
   resume: "./resume.html",
 };
 
+/** Neon pair per project: main colour and the tint its name flows into. */
+const PAINT: Record<string, [string, string]> = {
+  "Up&Down": ["#ffd23f", "#ff8f3f"],
+  ProText: ["#3dffb0", "#3de0ff"],
+  "Mult-terra": ["#ff6ad5", "#b98bff"],
+  wantom: ["#ff5f8f", "#ffb38a"],
+  "Мечтастер": ["#ff9ec7", "#ffd28a"],
+  "Cosmos of Hopes": ["#7cc4ff", "#c8a6ff"],
+  "Cosmos of Hopes к 2027": ["#7cc4ff", "#c8a6ff"],
+  "Путь Огненной Лошади": ["#ff7a2f", "#ff3f6c"],
+  "Мини-игры": ["#c77dff", "#ff7af0"],
+  "Музыкальный редактор": ["#2ff3d0", "#b4ff6a"],
+  DREAMROOM: ["#ffb3f0", "#9d7bff"],
+  "Этот остров": ["#ffe08a", "#2ff3d0"],
+  "Эти 3D-здания": ["#ffe08a", "#2ff3d0"],
+  "Экзамен ServiceDesk Plus": ["#9fd8ff", "#5d8bff"],
+  "ADSelfService Plus": ["#9fd8ff", "#5d8bff"],
+};
+
+const paint = (items: IndexItem[]): IndexItem[] =>
+  items.map((it) => (PAINT[it.title] ? { ...it, color: PAINT[it.title][0], tint: PAINT[it.title][1] } : it));
+
 const RESUME: Link = { label: "Резюме", href: URLS.resume };
 
 const UP_COMMON: LiftItem[] = [
@@ -67,7 +88,7 @@ const UP_COMMON: LiftItem[] = [
 ];
 
 const DOWN_COMMON: LiftItem[] = [
-  { title: "Up&Down", note: "игра в браузере и спрятанная студия: около 23 тыс. строк", href: URLS.updown },
+  { title: "Up&Down", note: "игра в браузере и спрятанная студия: около 23\u00a0тыс. строк", href: URLS.updown },
   { title: "Mult-terra", note: "редактор мультфильмов: шесть тем, экспорт GIF и видео", href: URLS.mult },
   { title: "ProText", note: "офлайн-редактор, где у каждой строки своя история", href: URLS.protext },
   { title: "Cosmos of Hopes", note: "шары желаний и комнаты к Новому 2026", href: URLS.cosmos },
@@ -78,16 +99,16 @@ const LIFT: Lift = {
   up: {
     title: "Поднимается — в работе",
     lead: "Зелёная кнопка везёт наверх то, что строится сейчас.",
-    items: IS_OPEN
+    items: paint(IS_OPEN
       ? [...UP_COMMON, { title: "Экзамен ServiceDesk Plus", note: "ManageEngine, до Нового года" }, { title: "DREAMROOM", note: "главный замысел, своя страница" }]
-      : [...UP_COMMON, { title: "Этот остров", note: "страницы проектов в их собственных стилях" }, { title: "DREAMROOM", note: "главный замысел, своя страница" }],
+      : [...UP_COMMON, { title: "Этот остров", note: "страницы проектов в их собственных стилях" }, { title: "DREAMROOM", note: "главный замысел, своя страница" }]),
   },
   down: {
     title: "Спустилось — сделано",
     lead: "Оранжевая кнопка спускает то, что уже готово и работает.",
-    items: IS_OPEN
+    items: paint(IS_OPEN
       ? [...DOWN_COMMON, { title: "ADSelfService Plus", note: "сертификат ManageEngine" }]
-      : [...DOWN_COMMON, { title: "Мечтастер", note: "созвездие-иллюминатор для подбора подарков в wantom" }],
+      : [...DOWN_COMMON, { title: "Мечтастер", note: "созвездие-иллюминатор для подбора подарков в wantom" }]),
   },
 };
 
@@ -95,16 +116,25 @@ const INTRO = IS_OPEN
   ? "Днём — техподдержка ServiceDesk Plus. В остальное время делаю свои продукты — редакторы, игры, эксперименты."
   : "Делаю свои продукты — редакторы, игры, эксперименты.";
 
-const INTRO_INDEX: IndexItem[] = [
-  { title: "Up&Down", note: "карточная игра: онлайн и офлайн с ИИ", href: URLS.updown, color: "#ffd23f", tint: "#ff8f3f" },
-  { title: "ProText", note: "многофункциональный редактор с удобным хранилищем", href: URLS.protext, color: "#3dffb0", tint: "#3de0ff" },
-  { title: "Mult-terra", note: "редактор мультфильмов", href: URLS.mult, color: "#ff6ad5", tint: "#b98bff" },
-  { title: "wantom", note: "списки желаний и оригинальный Мечтастер", color: "#ff5f8f", tint: "#ffb38a" },
-  { title: "Cosmos of Hopes", note: "шары желаний к Новому году и удалённый Новый год", href: URLS.cosmos, color: "#7cc4ff", tint: "#c8a6ff" },
-  { title: "Путь Огненной Лошади", note: "калькулятор бацзы и квест на год", color: "#ff7a2f", tint: "#ff3f6c" },
-  { title: "Мини-игры", note: "несколько начатых, базово работают", color: "#c77dff", tint: "#ff7af0" },
-  { title: "Музыкальный редактор", note: "удобный инструмент для персональной озвучки проектов", color: "#2ff3d0", tint: "#b4ff6a" },
-];
+const INTRO_INDEX = paint([
+  { title: "Up&Down", note: "карточная игра: онлайн и офлайн с ИИ", href: URLS.updown },
+  { title: "ProText", note: "многофункциональный редактор с удобным хранилищем", href: URLS.protext },
+  { title: "Mult-terra", note: "редактор мультфильмов", href: URLS.mult },
+  { title: "wantom", note: "списки желаний и оригинальный Мечтастер" },
+  { title: "Cosmos of Hopes", note: "шары желаний к Новому году и удалённый Новый год", href: URLS.cosmos },
+  { title: "Путь Огненной Лошади", note: "калькулятор бацзы и квест на год" },
+  { title: "Мини-игры", note: "несколько начатых, базово работают" },
+  { title: "Музыкальный редактор", note: "удобный инструмент для персональной озвучки проектов" },
+]);
+
+const PROJECT_STARS = paint([
+  { title: "Up&Down", note: "карточная игра со спрятанной музыкальной студией и редактором аватарок", href: URLS.updown },
+  { title: "Mult-terra", note: "редактор мультфильмов в браузере", href: URLS.mult },
+  { title: "ProText", note: "офлайн-редактор, где у каждой строки своя история", href: URLS.protext },
+  { title: "wantom", note: "списки желаний и оригинальный Мечтастер" },
+  { title: "Cosmos of Hopes", note: "шары желаний к Новому году и удалённый Новый год", href: URLS.cosmos },
+  { title: "Путь Огненной Лошади", note: "калькулятор бацзы и квест на год" },
+]);
 
 const ABOUT = IS_OPEN
   ? [
@@ -142,11 +172,8 @@ export const SECTIONS: Section[] = [
     id: "projects",
     kicker: "Обсерватория · проекты",
     title: "Вселенная проектов",
-    text: [
-      `[Up&Down](${URLS.updown}) — карточная игра со спрятанной музыкальной студией и редактором аватарок.`,
-      `[Mult-terra](${URLS.mult}) — редактор мультфильмов в браузере. [ProText](${URLS.protext}) — офлайн-редактор, где у каждой строки своя история.`,
-      `wantom — списки желаний и Мечтастер. [Cosmos of Hopes](${URLS.cosmos}) — шары желаний к Новому году. Путь Огненной Лошади — калькулятор бацзы.`,
-    ],
+    text: [],
+    stars: PROJECT_STARS,
     links: [
       { label: "Код Up&Down", href: URLS.updownCode },
       { label: "Код Cosmos", href: URLS.cosmosCode },
