@@ -163,8 +163,8 @@ const STAGES: IndexItem[] = [
   { title: "Мобильное", note: "Android-приложение, Telegram Mini App, push-уведомления", color: "#ff8fd8", tint: "#ffc38a" },
   { title: "Звук", note: "музыка и озвучка", color: "#6fb8ff", tint: "#b98bff" },
   { title: "Тестирование", note: "проверка на живых экранах", color: "#3dffb0", tint: "#2ff3d0" },
-  { title: "Запуск", note: "деплой на Vercel и серверы, домены, отклики", color: "#b4ff6a", tint: "#ffe45c", accent: true },
-  { title: "Новый виток", note: "отклики и выводы ведут к следующему замыслу", color: "#e4f75a", tint: "#fff3b0", ghost: true },
+  { title: "Запуск", note: "деплой в продакшн: Vercel и серверы, домены, отклики", color: "#b4ff6a", tint: "#ffe45c", accent: true },
+  { title: "Новый виток", note: "", color: "#e4f75a", tint: "#fff3b0", ghost: true },
 ];
 
 export const SECTIONS: Section[] = [

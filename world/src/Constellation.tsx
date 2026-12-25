@@ -457,7 +457,7 @@ export function Constellation({ items: all, spots, chains, loops = [], avoid = [
                   ) : (
                     <b className="star-title"><span className="star-name gloss">{item.title}</span></b>
                   )}
-                  <span className="star-note">{item.note}</span>
+                  {item.note && <span className="star-note">{item.note}</span>}
                 </div>
               </div>
             </li>
