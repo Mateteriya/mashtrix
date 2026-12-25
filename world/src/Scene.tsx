@@ -149,7 +149,7 @@ export function Scene({ section: s, index, seen, away, lift, onLift, onInspect, 
           items={stars}
           spots={spots}
           chains={chainOf(stars.length)}
-          store={`mashter.stars.${s.id}${liftSide ? `-${lift}` : ""}`}
+          store={`mashter.stars.v2.${s.id}${liftSide ? `-${lift}` : ""}`}
         />
       )}
 
