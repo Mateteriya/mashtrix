@@ -1,5 +1,7 @@
 import { useEffect, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import type { IndexItem } from "./sections";
+import { screenRects, type ScreenRect } from "./screenRects";
+import { bendPath, type Pt } from "./bendPath";
 
 export interface Spot {
   x: number;
@@ -39,14 +41,35 @@ interface Props {
   spots: Spot[];
   /** Indices joined by the decorative chain. */
   chains: number[][];
+  /** Thin beaded return paths through these indices, bent around the labels and `avoid` objects. */
+  loops?: number[][];
+  /** Keys of `screenRects` the loops keep clear of. */
+  avoid?: string[];
   store: string;
 }
+
+const BEAD_GAP = 11;
+const COMET_TAIL = 8;
+/** Room kept between a loop and anything it bends around, px. */
+const CLEARANCE = 12;
+/** Layout is re-read this often, in frames; boxes are carried along with the stars in between. */
+const MEASURE_EVERY = 30;
+
+const hexRgb = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+const mixHex = (a: number[], b: number[], f: number) =>
+  `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * f)).join(",")})`;
+
+const inflate = (r: ScreenRect, m: number, dx = 0, dy = 0): ScreenRect =>
+  ({ l: r.l - m + dx, t: r.t - m + dy, r: r.r + m + dx, b: r.b + m + dy });
 
 /**
  * Floating, draggable project stars joined by a live chain.
  * Positions are written straight to the DOM every frame, React only renders the markup.
  */
-export function Constellation({ items: all, spots, chains, store }: Props) {
+export function Constellation({ items: all, spots, chains, loops = [], avoid = [], store }: Props) {
   const items = all.slice(0, spots.length);
   const uid = store.replace(/\W/g, "-");
   const rootRef = useRef<HTMLDivElement>(null);
@@ -59,6 +82,9 @@ export function Constellation({ items: all, spots, chains, store }: Props) {
   const segments = chains
     .flatMap((c) => c.slice(1).map((b, k) => [c[k], b] as const))
     .filter(([a, b]) => a < items.length && b < items.length);
+  const rings = loops.filter((l) => l.every((i) => i < items.length));
+  const bonds = [...segments, ...rings.flatMap((l) => l.slice(1).map((b, k) => [l[k], b] as const))];
+  const loopHot = useRef<boolean[]>([]);
 
   if (bodies.current.length !== items.length) {
     const pins = loadPins(store);
@@ -78,9 +104,24 @@ export function Constellation({ items: all, spots, chains, store }: Props) {
     const root = rootRef.current;
     if (!root) return;
     const svg = root.querySelector<SVGSVGElement>(".stars-lines")!;
-    const lines = Array.from(svg.querySelectorAll<SVGLineElement>("line"));
-    const grads = Array.from(svg.querySelectorAll<SVGLinearGradientElement>("linearGradient"));
-    const sparks = Array.from(svg.querySelectorAll<SVGCircleElement>("circle"));
+    const lines = Array.from(svg.querySelectorAll<SVGLineElement>(":scope > line"));
+    const grads = Array.from(svg.querySelectorAll<SVGLinearGradientElement>(":scope > defs > linearGradient"));
+    const sparks = Array.from(svg.querySelectorAll<SVGCircleElement>(":scope > circle"));
+    const loopEls = Array.from(svg.querySelectorAll<SVGGElement>(":scope > .loop")).map((g) => ({
+      g,
+      grad: g.querySelector("linearGradient")!,
+      thread: g.querySelector<SVGPathElement>(".loop-thread")!,
+      hit: g.querySelector<SVGPathElement>(".loop-hit")!,
+      beads: g.querySelector<SVGGElement>(".loop-beads")!,
+      comet: Array.from(g.querySelectorAll<SVGCircleElement>(".loop-comet circle")),
+      pool: [] as SVGCircleElement[],
+      phase: Math.random(),
+    }));
+    const ringColors = rings.map((l) => [hexRgb(items[l[0]].color ?? "#ffffff"), hexRgb(items[l[l.length - 1]].color ?? "#ffffff")]);
+    let tick = 0;
+    let labelBoxes: (ScreenRect | null)[] = [];
+    let fixedBoxes: ScreenRect[] = [];
+    let floatingBoxes: ScreenRect[] = [];
     const mobile = matchMedia(MOBILE);
     const calm = matchMedia("(prefers-reduced-motion: reduce)");
     let w = root.clientWidth;
@@ -114,6 +155,25 @@ export function Constellation({ items: all, spots, chains, store }: Props) {
       if (!visible) return;
       const t = now / 1000;
       const bs = bodies.current;
+      const sp = spotsRef.current;
+      const pos = (i: number): Pt => [(sp[i].x / 100) * w + bs[i].x, (sp[i].y / 100) * h + bs[i].y];
+      // Read before this frame's writes, so the read does not force an extra layout.
+      const box = rings.length ? root.getBoundingClientRect() : null;
+      if (box && tick-- <= 0) {
+        tick = MEASURE_EVERY;
+        labelBoxes = items.map((it, i) => {
+          const el = els[i]?.querySelector(".star-label");
+          if (!el || it.ghost) return null;
+          const r = el.getBoundingClientRect();
+          const [x, y] = pos(i);
+          return { l: r.left - box.left - x, t: r.top - box.top - y, r: r.right - box.left - x, b: r.bottom - box.top - y };
+        });
+        const head = root.parentElement?.querySelector(".scene-head")?.getBoundingClientRect();
+        fixedBoxes = head ? [{ l: head.left - box.left, t: head.top - box.top, r: head.right - box.left, b: head.bottom - box.top }] : [];
+        floatingBoxes = Array.from(document.querySelectorAll(".place-label"), (el) => el.getBoundingClientRect())
+          .filter((r) => r.width > 0 && r.bottom > 0 && r.top < innerHeight)
+          .map((r) => ({ l: r.left, t: r.top, r: r.right, b: r.bottom }));
+      }
       const rest = bs.map((b, i) => {
         const s = seeds[i];
         const target = calm.matches || b.pin || b.drag ? 0 : b.hot ? 0.3 : 1;
@@ -134,7 +194,7 @@ export function Constellation({ items: all, spots, chains, store }: Props) {
         } else {
           tx = rest[i][0];
           ty = rest[i][1];
-          for (const [a, c] of segments) {
+          for (const [a, c] of bonds) {
             const j = a === i ? c : c === i ? a : -1;
             if (j < 0) continue;
             tx += dev[j][0] * SYMPATHY;
@@ -152,8 +212,6 @@ export function Constellation({ items: all, spots, chains, store }: Props) {
         els[i]?.style.setProperty("--t", `translate3d(${b.x.toFixed(2)}px, ${b.y.toFixed(2)}px, 0) rotate(${b.rot.toFixed(2)}deg)`);
       });
 
-      const sp = spotsRef.current;
-      const pos = (i: number) => [(sp[i].x / 100) * w + bs[i].x, (sp[i].y / 100) * h + bs[i].y];
       segments.forEach(([a, b], k) => {
         const [x1, y1] = pos(a);
         const [x2, y2] = pos(b);
@@ -170,6 +228,83 @@ export function Constellation({ items: all, spots, chains, store }: Props) {
         sparks[k].setAttribute("cy", (y1 + (y2 - y1) * u).toFixed(1));
         sparks[k].style.opacity = calm.matches ? "0" : Math.sin(Math.PI * f).toFixed(3);
       });
+
+      if (box) rings.forEach((ring, k) => {
+        const el = loopEls[k];
+        const obstacles: ScreenRect[] = [];
+        labelBoxes.forEach((lb, i) => {
+          if (!lb) return;
+          const [x, y] = pos(i);
+          obstacles.push(inflate(lb, CLEARANCE, x, y));
+        });
+        fixedBoxes.forEach((r) => obstacles.push(inflate(r, CLEARANCE)));
+        floatingBoxes.forEach((r) => obstacles.push(inflate(r, CLEARANCE, -box.left, -box.top)));
+        for (const id of avoid) {
+          const r = screenRects.get(id);
+          if (r) obstacles.push(inflate(r, CLEARANCE, -box.left, -box.top));
+        }
+        const pts = bendPath(ring.map(pos), obstacles);
+        const d = "M" + pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L");
+        el.thread.setAttribute("d", d);
+        el.hit.setAttribute("d", d);
+        const [x1, y1] = pts[0];
+        const [x2, y2] = pts[pts.length - 1];
+        el.grad.setAttribute("x1", x1.toFixed(1));
+        el.grad.setAttribute("y1", y1.toFixed(1));
+        el.grad.setAttribute("x2", x2.toFixed(1));
+        el.grad.setAttribute("y2", y2.toFixed(1));
+
+        const cum = [0];
+        for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+        const total = cum[cum.length - 1] || 1;
+        const at = (s: number): Pt => {
+          let lo = 0;
+          let hi = cum.length - 1;
+          while (hi - lo > 1) {
+            const mid = (lo + hi) >> 1;
+            if (cum[mid] <= s) lo = mid; else hi = mid;
+          }
+          const f = (s - cum[lo]) / (cum[hi] - cum[lo] || 1);
+          return [pts[lo][0] + (pts[hi][0] - pts[lo][0]) * f, pts[lo][1] + (pts[hi][1] - pts[lo][1]) * f];
+        };
+
+        const hot = !!loopHot.current[k] || ring.some((i) => bs[i].hot);
+        el.g.classList.toggle("is-hot", hot);
+        const [ca, cb] = ringColors[k];
+        const n = Math.floor(total / BEAD_GAP);
+        while (el.pool.length < n) {
+          const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+          el.beads.appendChild(c);
+          el.pool.push(c);
+        }
+        el.pool.forEach((c, j) => {
+          if (j >= n) { c.style.display = "none"; return; }
+          c.style.display = "";
+          const s = ((j + 0.5) * total) / n;
+          const [x, y] = at(s);
+          // Pulses run towards the first star, the direction the cycle goes.
+          const wave = calm.matches ? 0.35 : Math.pow(0.5 + 0.5 * Math.cos(2 * Math.PI * (s / 190 - t * 0.55)), 6);
+          c.setAttribute("cx", x.toFixed(1));
+          c.setAttribute("cy", y.toFixed(1));
+          c.setAttribute("r", (0.95 + wave * 0.9 + (hot ? 0.25 : 0)).toFixed(2));
+          c.style.opacity = (0.3 + 0.7 * wave).toFixed(3);
+          c.setAttribute("fill", mixHex(ca, cb, s / total));
+        });
+
+        el.phase += dt / (hot ? 3.4 : 6.5);
+        const u = (el.phase % 1) / 0.45;
+        const eased = u < 0.5 ? 2 * u * u : 1 - (2 - 2 * u) ** 2 / 2;
+        el.comet.forEach((c, j) => {
+          const s = eased * total - j * 7;
+          if (calm.matches || u >= 1 || s < 0) { c.style.opacity = "0"; return; }
+          const [x, y] = at(s);
+          c.setAttribute("cx", x.toFixed(1));
+          c.setAttribute("cy", y.toFixed(1));
+          c.setAttribute("r", (2.6 - j * 0.26).toFixed(2));
+          c.setAttribute("fill", j === 0 ? "#fff" : mixHex(ca, cb, s / total));
+          c.style.opacity = ((1 - j / COMET_TAIL) * Math.sin(Math.PI * u) ** 0.6).toFixed(3);
+        });
+      });
     };
     raf = requestAnimationFrame(frame);
     return () => { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); };
@@ -180,6 +315,11 @@ export function Constellation({ items: all, spots, chains, store }: Props) {
     const b = bodies.current[i];
     b.hot = hot || !!b.drag;
     starRefs.current[i]?.classList.toggle("is-hot", b.hot);
+  };
+
+  const hoverLoop = (k: number, on: boolean) => {
+    loopHot.current[k] = on;
+    rings[k].forEach((i) => setHot(i, on));
   };
 
   const onPointerDown = (i: number) => (e: ReactPointerEvent) => {
@@ -254,6 +394,20 @@ export function Constellation({ items: all, spots, chains, store }: Props) {
           const c = (k % 2 ? items[a] : items[b]).color ?? "#fff";
           return <circle key={k} r="1.8" fill="#fff" style={{ color: c }} />;
         })}
+        {rings.map((ring, k) => (
+          <g key={`loop-${k}`} className="loop">
+            <linearGradient id={`${uid}-loop-${k}`} gradientUnits="userSpaceOnUse">
+              <stop offset="0" stopColor={items[ring[0]].color ?? "#fff"} />
+              <stop offset="1" stopColor={items[ring[ring.length - 1]].color ?? "#fff"} />
+            </linearGradient>
+            <path className="loop-thread" stroke={`url(#${uid}-loop-${k})`} />
+            <g className="loop-beads" />
+            <g className="loop-comet">
+              {Array.from({ length: COMET_TAIL }, (_, j) => <circle key={j} />)}
+            </g>
+            <path className="loop-hit" onPointerEnter={() => hoverLoop(k, true)} onPointerLeave={() => hoverLoop(k, false)} />
+          </g>
+        ))}
       </svg>
 
       <ul className="stars">
@@ -271,7 +425,7 @@ export function Constellation({ items: all, spots, chains, store }: Props) {
             <li
               key={item.title}
               ref={(el) => { starRefs.current[i] = el; }}
-              className={`star star--${spot.side}${item.accent ? " star--key" : ""}${pinned ? " is-pinned" : ""}`}
+              className={`star star--${spot.side}${item.accent ? " star--key" : ""}${item.ghost ? " star--ghost" : ""}${pinned ? " is-pinned" : ""}`}
               style={style}
             >
               <div

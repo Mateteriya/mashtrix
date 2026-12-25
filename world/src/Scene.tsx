@@ -26,6 +26,8 @@ const ROUTE: Spot[] = [
   { x: 9.8, y: 16.5, side: "l" },
   { x: 34.1, y: 11, side: "l" },
 ];
+/** Where the return path turns back towards the first star, right below the lighthouse. */
+const ROUTE_RETURN: Spot = { x: 45, y: 87, side: "l" };
 
 const route = (n: number): Spot[] => {
   if (n <= ROUTE.length) return ROUTE.slice(0, n);
@@ -33,6 +35,9 @@ const route = (n: number): Spot[] => {
 };
 
 const chainOf = (n: number) => [Array.from({ length: n }, (_, i) => i)];
+
+/** 3D objects the return path bends around, on top of the page labels. */
+const ROUTE_AVOID = ["lighthouse", "saturn"];
 
 function Rich({ text: raw }: { text: string }) {
   const text = raw.replace(/ — /g, "\u00a0— ");
@@ -85,7 +90,11 @@ export function Scene({ section: s, index, seen, away, lift, onLift, onInspect, 
   const liftSide = s.lift?.[lift];
   const stars = liftSide?.items ?? s.stars;
   const isRoute = !liftSide && s.starsLayout === "route";
-  const spots = !stars ? [] : liftSide ? lane(stars.length, 45, 88) : isRoute ? route(stars.length) : lane(stars.length, 36, 83);
+  const ghost = isRoute && stars?.[stars.length - 1]?.ghost ? stars.length - 1 : -1;
+  const chained = ghost >= 0 ? ghost : stars?.length ?? 0;
+  const spots = !stars ? [] : liftSide ? lane(stars.length, 45, 88)
+    : isRoute ? [...route(chained), ...(ghost >= 0 ? [ROUTE_RETURN] : [])]
+    : lane(stars.length, 36, 83);
   const links = s.links ?? [];
   const mail = links.find((l) => l.href.startsWith("mailto:"));
   const rest = links.filter((l) => l !== mail);
@@ -148,7 +157,9 @@ export function Scene({ section: s, index, seen, away, lift, onLift, onInspect, 
           key={liftSide ? lift : "stars"}
           items={stars}
           spots={spots}
-          chains={chainOf(stars.length)}
+          chains={chainOf(chained)}
+          loops={ghost >= 0 ? [[chained - 1, ghost, 0]] : undefined}
+          avoid={ROUTE_AVOID}
           store={`mashter.stars.v3.${s.id}${liftSide ? `-${lift}` : ""}`}
         />
       )}

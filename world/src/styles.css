@@ -599,6 +599,13 @@ a:hover > .panel-go { transform: translate(2px, -2px); opacity: 1; }
 .stars-lines line.is-hot { opacity: 1; stroke-width: 1.6; stroke-dasharray: 6 4; }
 .stars-lines circle { filter: drop-shadow(0 0 2px currentColor) drop-shadow(0 0 7px currentColor); }
 @keyframes chainFlow { to { stroke-dashoffset: -18; } }
+.loop-thread { fill: none; stroke-width: 0.7; opacity: 0.3; transition: opacity 0.3s, stroke-width 0.3s; }
+.loop.is-hot .loop-thread { opacity: 0.75; stroke-width: 1; }
+.stars-lines .loop circle { filter: none; }
+.loop-beads { opacity: 0.85; transition: opacity 0.3s; }
+.loop.is-hot .loop-beads { opacity: 1; filter: drop-shadow(0 0 3px rgba(255, 244, 170, 0.85)); }
+.stars-lines .loop-comet { filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 9px #e4f75a); }
+.loop-hit { fill: none; stroke: transparent; stroke-width: 16; pointer-events: stroke; }
 
 .stars { list-style: none; margin: 0; padding: 0; }
 .star { position: absolute; left: var(--x); top: var(--y); }
@@ -775,6 +782,19 @@ a.star-title { cursor: pointer; }
   66% { opacity: 1; }
   100% { opacity: 0; transform: translateX(26px) scale(0.3); }
 }
+.star--ghost .star-dot { transform: scale(0.75); }
+.star--ghost.is-hot .star-dot { transform: scale(1.4); }
+.star--ghost .star-grip::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--c) 75%, transparent);
+  animation: synapse 2.8s ease-out infinite;
+}
+@keyframes synapse { from { transform: scale(0.4); opacity: 0.9; } to { transform: scale(1.7); opacity: 0; } }
+.star--ghost .star-label { opacity: 0; pointer-events: none; transition: opacity 0.3s, transform 0.4s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.star--ghost.is-hot .star-label { opacity: 1; }
 .star--key.star--l .star-label { left: 30px; }
 .star--key.star--r .star-label { right: 30px; }
 .star--key .star-title { position: relative; }
@@ -870,6 +890,7 @@ a.star-title { cursor: pointer; }
     font-size: 0.74rem;
   }
   .star--key .star-title::before, .star--key .star-title::after { display: none; }
+  .star--ghost { display: none; }
   .hero-foot { bottom: 3vh; }
   .hero-foot p { font-size: 0.74rem; white-space: normal; text-align: center; }
 }

@@ -17,6 +17,7 @@ import { SoftSparkles } from "./SoftSparkles";
 import { setHouseListener } from "./audio/engine";
 import { playCue } from "./audio/cues";
 import { setMusicMood } from "./audio/music";
+import { screenRects } from "./screenRects";
 
 const houseLocal = new THREE.Vector3();
 const houseInv = new THREE.Matrix4();
@@ -858,6 +859,36 @@ function SceneLights({ inside }: { inside: boolean }) {
   );
 }
 
+const probeCorner = new THREE.Vector3();
+
+/** Publishes the on-screen box of its children to `screenRects`. */
+function ScreenProbe({ id, children }: { id: string; children: ReactNode }) {
+  const ref = useRef<THREE.Group>(null);
+  const box = useMemo(() => new THREE.Box3(), []);
+  const age = useRef(0);
+  useEffect(() => () => { screenRects.delete(id); }, [id]);
+  useFrame(({ camera, size }) => {
+    const g = ref.current;
+    if (!g) return;
+    // Models may load late, so the box is refreshed now and then rather than once.
+    if (age.current-- <= 0 || box.isEmpty()) {
+      box.setFromObject(g);
+      age.current = 120;
+    }
+    if (box.isEmpty()) return;
+    let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+    for (let i = 0; i < 8; i++) {
+      probeCorner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(camera);
+      if (probeCorner.z > 1) { screenRects.delete(id); return; }
+      const x = size.left + ((probeCorner.x + 1) / 2) * size.width;
+      const y = size.top + ((1 - probeCorner.y) / 2) * size.height;
+      l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y);
+    }
+    screenRects.set(id, { l, t, r, b });
+  });
+  return <group ref={ref}>{children}</group>;
+}
+
 function DevProbe() {
   const state = useThree();
   useEffect(() => {
@@ -889,7 +920,9 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
       <SoftSparkles count={140} scale={[26, 5, 26]} position={[0, 2.5, 0]} size={2.4} speed={0.35} color="#d8c4ff" />
 
       <group>
-        <Saturn position={[-13, 5, -26]} scale={5.5} />
+        <ScreenProbe id="saturn">
+          <Saturn position={[-13, 5, -26]} scale={5.5} />
+        </ScreenProbe>
         <PurplePlanet position={[15, 4.2, -22]} scale={3} rotationSpeed={0.05} />
       </group>
 
@@ -911,7 +944,9 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
       </group>
 
       <Place id="about" label="Маяк · обо мне" active={active === "about"} at={[-5.2, 4.4, 1]}>
-        <Lighthouse position={[-5.2, TOP + 1.25, 1]} />
+        <ScreenProbe id="lighthouse">
+          <Lighthouse position={[-5.2, TOP + 1.25, 1]} />
+        </ScreenProbe>
       </Place>
       <Place id="projects" label="Обсерватория · проекты" active={active === "projects"} at={[0, 5.2, -4.5]}>
         <Observatory position={[0, TOP + 1.1, -4.5]} />
