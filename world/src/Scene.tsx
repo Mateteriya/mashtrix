@@ -1,6 +1,6 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { Constellation, type Spot } from "./Constellation";
-import type { IndexItem, Section } from "./sections";
+import type { Section } from "./sections";
 import type { EscalatorDirection } from "./buildings/RegretRecyclingStation";
 
 const external = (href: string) => (href.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : {});
@@ -13,14 +13,16 @@ const lane = (n: number, top: number, bottom: number): Spot[] =>
     side: "l" as const,
   }));
 
-/** A path climbing the dark side of the building from the bottom up, first step at the foot. */
-const route = (items: IndexItem[]): Spot[] => {
-  const gaps = items.slice(1).map((it) => (it.note.length > 26 ? 1.3 : 1));
-  const total = gaps.reduce((a, b) => a + b, 0) || 1;
-  let y = 92;
-  return items.map((_, i) => {
-    if (i > 0) y -= (76 * gaps[i - 1]) / total;
-    return { x: i % 2 ? 9.8 : 3.6, y, side: "l" as const };
+/**
+ * A path wrapped around the dark side of the building: it starts under the building,
+ * climbs the left edge in a zigzag and ends above the roof.
+ */
+const route = (n: number): Spot[] => {
+  const climb = Math.max(1, n - 3);
+  return Array.from({ length: n }, (_, i) => {
+    if (i === 0) return { x: 27, y: 92.5, side: "l" as const };
+    if (i === n - 1) return { x: 31.5, y: 15, side: "l" as const };
+    return { x: i % 2 ? 3.6 : 10.2, y: 84 - (70 * (i - 1)) / climb, side: "l" as const };
   });
 };
 
@@ -77,7 +79,7 @@ export function Scene({ section: s, index, seen, away, lift, onLift, onInspect, 
   const liftSide = s.lift?.[lift];
   const stars = liftSide?.items ?? s.stars;
   const isRoute = !liftSide && s.starsLayout === "route";
-  const spots = !stars ? [] : liftSide ? lane(stars.length, 45, 88) : isRoute ? route(stars) : lane(stars.length, 36, 83);
+  const spots = !stars ? [] : liftSide ? lane(stars.length, 45, 88) : isRoute ? route(stars.length) : lane(stars.length, 36, 83);
   const links = s.links ?? [];
   const mail = links.find((l) => l.href.startsWith("mailto:"));
   const rest = links.filter((l) => l !== mail);

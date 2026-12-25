@@ -987,6 +987,7 @@ a.star-title { cursor: pointer; }
 .scene .star-label { max-width: min(340px, 30vw); }
 .scene--route .star-label { max-width: 215px; }
 .scene--route .star-title { font-size: 1.12rem; }
+.scene--route .star-note { font-size: 0.78rem; line-height: 1.32; }
 .scene--route .scene-veil {
   background:
     radial-gradient(52% 82% at 100% 38%, rgba(5, 2, 16, 0.82), transparent 78%),
