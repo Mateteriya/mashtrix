@@ -282,7 +282,15 @@ export function Constellation({ items: all, spots, chains, store }: Props) {
                 onClickCapture={(e) => { if (suppressClick.current) { e.preventDefault(); e.stopPropagation(); } }}
               >
                 <span className="star-grip" onDoubleClick={() => unpin(i)} aria-hidden>
-                  {item.accent && <i className="star-orbit" />}
+                  {item.accent && (
+                    <>
+                      <i className="star-orbit" />
+                      <i className="star-orbit star-orbit--back" />
+                      <i className="star-spark" style={{ "--a": "-30deg", "--s": "0s" } as CSSProperties} />
+                      <i className="star-spark" style={{ "--a": "110deg", "--s": "-1.4s" } as CSSProperties} />
+                      <i className="star-spark" style={{ "--a": "220deg", "--s": "-2.9s" } as CSSProperties} />
+                    </>
+                  )}
                   <i className="star-halo" />
                   <i className="star-dot" />
                 </span>

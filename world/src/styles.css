@@ -742,6 +742,69 @@ a.star-title { cursor: pointer; }
   background: var(--c2);
   box-shadow: 0 0 6px var(--c2), 0 0 12px var(--c);
 }
+.star-orbit--back {
+  inset: -10px;
+  border-color: color-mix(in srgb, var(--c2) 55%, transparent);
+  animation: pinSpin 16s linear infinite reverse;
+}
+.star-orbit--back::after {
+  top: auto;
+  bottom: -2px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  background: var(--c);
+  box-shadow: 0 0 5px var(--c), 0 0 10px var(--c2);
+}
+.star-spark {
+  position: absolute;
+  left: 12.5px;
+  top: 12.5px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 4px var(--c2), 0 0 8px var(--c);
+  opacity: 0;
+  rotate: var(--a);
+  animation: spark 4.4s ease-out infinite;
+  animation-delay: var(--s);
+}
+@keyframes spark {
+  0%, 62% { opacity: 0; transform: translateX(4px) scale(1); }
+  66% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(26px) scale(0.3); }
+}
+.star--key .star-title { position: relative; }
+.star--key .star-title::before {
+  content: "";
+  position: absolute;
+  inset: -6px -14px;
+  z-index: -1;
+  border-radius: 999px;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 34%, transparent), transparent);
+  animation: breathe 4.2s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes breathe { 0%, 100% { opacity: 0.25; scale: 0.92; } 50% { opacity: 1; scale: 1.06; } }
+.star--key .star-title::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--c) 18%, #fff 50%, var(--c2) 82%, transparent) 0 0 / 200% 100%;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--c) 70%, transparent);
+  animation: underlineFlow 3.2s linear infinite;
+  pointer-events: none;
+}
+@keyframes underlineFlow { from { background-position: 200% 0; } to { background-position: 0 0; } }
+.star--key .star-name {
+  font-size: 1.14em;
+  filter: saturate(1.6) drop-shadow(0 1.5px 0 color-mix(in srgb, var(--c) 45%, #14052a)) drop-shadow(0 0 10px var(--c)) drop-shadow(0 0 22px color-mix(in srgb, var(--c2) 55%, transparent)) drop-shadow(0 2px 2px rgba(5, 2, 16, 0.9));
+}
 .star-title .panel-go { color: var(--c2); filter: drop-shadow(0 0 5px var(--c2)); transition: transform 0.3s; }
 .star.is-hot .panel-go { transform: translate(2px, -2px); }
 .star-note {
@@ -804,6 +867,7 @@ a.star-title { cursor: pointer; }
     background: rgba(10, 5, 26, 0.45);
     font-size: 0.74rem;
   }
+  .star--key .star-title::before, .star--key .star-title::after { display: none; }
   .hero-foot { bottom: 3vh; }
   .hero-foot p { font-size: 0.74rem; white-space: normal; text-align: center; }
 }
