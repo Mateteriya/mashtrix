@@ -15,7 +15,7 @@ const lane = (n: number, top: number, bottom: number): Spot[] =>
 
 /** A path climbing the dark side of the building from the bottom up, first step at the foot. */
 const route = (items: IndexItem[]): Spot[] => {
-  const gaps = items.slice(1).map((it, i) => 1 + (items[i].note.length > 30 || it.note.length > 30 ? 0.5 : 0));
+  const gaps = items.slice(1).map((it) => (it.note.length > 26 ? 1.3 : 1));
   const total = gaps.reduce((a, b) => a + b, 0) || 1;
   let y = 92;
   return items.map((_, i) => {

@@ -153,12 +153,12 @@ const STAGES: IndexItem[] = [
   { title: "Замысел", note: "идея и концепция", color: "#ffd23f", tint: "#ffa52f" },
   { title: "Правила", note: "механика и логика", color: "#ff9a3d", tint: "#ff5c6c" },
   { title: "Сценарии", note: "пути пользователя", color: "#ff5fa2", tint: "#ff8ae0" },
-  { title: "Интерфейс", note: "экраны и стиль, фронтенд", color: "#c77dff", tint: "#8f7bff" },
-  { title: "Данные", note: "бэкенд, базы и авторизация", color: "#8f8bff", tint: "#5fa8ff" },
-  { title: "Интеграции", note: "VK, Google, Supabase, Vercel, домены и серверы", color: "#47d7ff", tint: "#3dffd0" },
+  { title: "Интерфейс", note: "экраны и стиль, адаптивная вёрстка, фронтенд", color: "#c77dff", tint: "#8f7bff" },
+  { title: "Данные", note: "бэкенд, Supabase, базы и авторизация", color: "#8f8bff", tint: "#5fa8ff" },
+  { title: "Интеграции", note: "API: вход через Google, VK и Яндекс, Telegram, Jitsi", color: "#47d7ff", tint: "#3dffd0" },
   { title: "Звук", note: "музыка и озвучка", color: "#6fb8ff", tint: "#b98bff" },
   { title: "Тестирование", note: "проверка на живых экранах", color: "#3dffb0", tint: "#2ff3d0" },
-  { title: "Запуск", note: "публикация и отклики", color: "#b4ff6a", tint: "#ffe45c" },
+  { title: "Запуск", note: "деплой на Vercel и серверы, домены, отклики", color: "#b4ff6a", tint: "#ffe45c" },
 ];
 
 export const SECTIONS: Section[] = [
