@@ -775,6 +775,8 @@ a.star-title { cursor: pointer; }
   66% { opacity: 1; }
   100% { opacity: 0; transform: translateX(26px) scale(0.3); }
 }
+.star--key.star--l .star-label { left: 30px; }
+.star--key.star--r .star-label { right: 30px; }
 .star--key .star-title { position: relative; }
 .star--key .star-title::before {
   content: "";
