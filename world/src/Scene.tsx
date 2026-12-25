@@ -13,18 +13,18 @@ const lane = (n: number, top: number, bottom: number): Spot[] =>
     side: "l" as const,
   }));
 
-/** Hand-placed around the lighthouse: first star under it, the climb on its dark side, last above the roof. */
+/** Hand-placed by the author on the dark side of the lighthouse, the last star above the roof. */
 const ROUTE: Spot[] = [
-  { x: 19.5, y: 93, side: "l" },
-  { x: 5.2, y: 90.5, side: "l" },
-  { x: 3.1, y: 81, side: "l" },
-  { x: 2.7, y: 69.5, side: "l" },
-  { x: 4.1, y: 58.5, side: "l" },
-  { x: 3.6, y: 44.5, side: "l" },
-  { x: 10.1, y: 33.3, side: "l" },
-  { x: 3.6, y: 25.7, side: "l" },
-  { x: 6.1, y: 18, side: "l" },
-  { x: 20.8, y: 11, side: "l" },
+  { x: 6.3, y: 92.6, side: "l" },
+  { x: 2.1, y: 79.4, side: "l" },
+  { x: 3.6, y: 70.5, side: "l" },
+  { x: 8, y: 61.1, side: "l" },
+  { x: 2.6, y: 48.7, side: "l" },
+  { x: 9.5, y: 39.8, side: "l" },
+  { x: 3.9, y: 29.7, side: "l" },
+  { x: 14.4, y: 24.2, side: "l" },
+  { x: 9.8, y: 16.5, side: "l" },
+  { x: 34.1, y: 11, side: "l" },
 ];
 
 const route = (n: number): Spot[] => {
@@ -149,7 +149,7 @@ export function Scene({ section: s, index, seen, away, lift, onLift, onInspect, 
           items={stars}
           spots={spots}
           chains={chainOf(stars.length)}
-          store={`mashter.stars.v2.${s.id}${liftSide ? `-${lift}` : ""}`}
+          store={`mashter.stars.v3.${s.id}${liftSide ? `-${lift}` : ""}`}
         />
       )}
 

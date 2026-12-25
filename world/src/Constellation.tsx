@@ -271,7 +271,7 @@ export function Constellation({ items: all, spots, chains, store }: Props) {
             <li
               key={item.title}
               ref={(el) => { starRefs.current[i] = el; }}
-              className={`star star--${spot.side}${item.badge ? " star--key" : ""}${pinned ? " is-pinned" : ""}`}
+              className={`star star--${spot.side}${item.accent ? " star--key" : ""}${pinned ? " is-pinned" : ""}`}
               style={style}
             >
               <div
@@ -282,12 +282,11 @@ export function Constellation({ items: all, spots, chains, store }: Props) {
                 onClickCapture={(e) => { if (suppressClick.current) { e.preventDefault(); e.stopPropagation(); } }}
               >
                 <span className="star-grip" onDoubleClick={() => unpin(i)} aria-hidden>
-                  {item.badge && <i className="star-orbit" />}
+                  {item.accent && <i className="star-orbit" />}
                   <i className="star-halo" />
                   <i className="star-dot" />
                 </span>
                 <div className="star-label">
-                  {item.badge && <span className="star-badge">{item.badge}</span>}
                   {item.href ? (
                     <a className="star-title" href={item.href} target="_blank" rel="noreferrer" draggable={false}>
                       <span className="star-name gloss">{item.title}</span>

@@ -742,21 +742,6 @@ a.star-title { cursor: pointer; }
   background: var(--c2);
   box-shadow: 0 0 6px var(--c2), 0 0 12px var(--c);
 }
-.star-badge {
-  position: absolute;
-  left: 0;
-  bottom: 100%;
-  margin-bottom: 3px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  font: 700 0.58rem / 1.5 var(--display);
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: #1a0830;
-  background: linear-gradient(100deg, var(--c), var(--c2));
-  box-shadow: 0 0 12px color-mix(in srgb, var(--c) 55%, transparent);
-}
-.star--r .star-badge { left: auto; right: 0; }
 .star-title .panel-go { color: var(--c2); filter: drop-shadow(0 0 5px var(--c2)); transition: transform 0.3s; }
 .star.is-hot .panel-go { transform: translate(2px, -2px); }
 .star-note {
@@ -808,7 +793,7 @@ a.star-title { cursor: pointer; }
 @media (max-width: 720px) {
   .hero-head { top: 11vh; max-width: 88vw; }
   .hero-title { font-size: 3.4rem; }
-  .stars-lines, .star-grip, .star-note, .star-badge { display: none; }
+  .stars-lines, .star-grip, .star-note { display: none; }
   .stars { position: absolute; left: 5vw; right: 5vw; bottom: 10vh; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
   .star, .star-body { position: static; transform: none; }
   .star-label, .star--r .star-label, .star.is-hot .star-label { position: static; text-align: left; max-width: none; transform: none; cursor: auto; }

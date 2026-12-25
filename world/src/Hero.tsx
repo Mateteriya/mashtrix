@@ -10,8 +10,8 @@ const SPOTS: Spot[] = [
   { x: 12, y: 83, side: "l" },
   { x: 94, y: 29, side: "r" },
   { x: 90, y: 42, side: "r" },
-  { x: 94.5, y: 62, side: "r" },
-  { x: 90.5, y: 70, side: "r" },
+  { x: 94.5, y: 63.5, side: "r" },
+  { x: 90.5, y: 83, side: "r" },
 ];
 
 const CHAINS = [[0, 1, 2, 3], [4, 5, 6, 7]];
