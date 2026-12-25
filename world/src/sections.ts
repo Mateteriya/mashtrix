@@ -34,6 +34,8 @@ export interface Section {
   index?: IndexItem[];
   /** Floating project stars beside the section text. */
   stars?: IndexItem[];
+  /** "route" lays the stars out as a path beside the building instead of a column under the text. */
+  starsLayout?: "lane" | "route";
   foot?: string;
   links?: Link[];
   lift?: Lift;
@@ -142,9 +144,20 @@ const ABOUT = IS_OPEN
       "Сертификат ManageEngine ADSelfService Plus. Свои продукты веду от замысла до запуска, код пишу с ИИ-ассистентами.",
     ]
   : [
-      "Веду продукт целиком: замысел, правила, сценарии, интерфейс, звук, тестирование и запуск. Код пишу с ИИ-ассистентами — ставлю задачу, проверяю на живых экранах, довожу до рабочего.",
+      "Веду продукт целиком — от замысла до запуска. Код пишу с ИИ-ассистентами — ставлю задачу, проверяю на живых экранах, довожу до рабочего.",
       "Ориентир один: вещи, с которыми тепло. Игра, в которой хочется остаться. Подарок, который угадали. Праздник, который встретили вместе.",
     ];
+
+/** The making of a product, from idea to launch, drawn as a route beside the lighthouse. */
+const STAGES: IndexItem[] = [
+  { title: "Замысел", note: "идея и ради чего она", color: "#ffd23f", tint: "#ffa52f" },
+  { title: "Правила", note: "механика и логика", color: "#ff9a3d", tint: "#ff5c6c" },
+  { title: "Сценарии", note: "пути пользователя", color: "#ff5fa2", tint: "#ff8ae0" },
+  { title: "Интерфейс", note: "экраны и стиль", color: "#c77dff", tint: "#8f7bff" },
+  { title: "Звук", note: "музыка и озвучка", color: "#6fb8ff", tint: "#47e3ff" },
+  { title: "Тестирование", note: "проверка на живых экранах", color: "#3dffb0", tint: "#2ff3d0" },
+  { title: "Запуск", note: "публикация и отклики", color: "#b4ff6a", tint: "#ffe45c" },
+];
 
 export const SECTIONS: Section[] = [
   {
@@ -163,6 +176,8 @@ export const SECTIONS: Section[] = [
     kicker: IS_OPEN ? "Маяк · обо мне" : "Маяк · как я делаю",
     title: "Ориентир",
     text: ABOUT,
+    stars: STAGES,
+    starsLayout: "route",
     links: IS_OPEN ? [RESUME, { label: "GitHub", href: URLS.github }] : [{ label: "GitHub", href: URLS.github }],
     side: "right",
     camera: [-12.5, 5.2, 9],
@@ -199,7 +214,7 @@ export const SECTIONS: Section[] = [
     title: "Написать мне",
     text: IS_OPEN
       ? ["Ищу команду, где можно расти вместе, и условия, в которых на это хватает сил. По работе, по проекту — или просто если откликнулось."]
-      : ["Про проекты, идеи и совместные эксперименты — пишите, отвечаю."],
+      : ["Про проекты, идеи и совместные эксперименты — на связи."],
     links: [
       { label: "mateteriya@gmail.com", href: URLS.mail },
       { label: "GitHub", href: URLS.github },

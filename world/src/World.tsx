@@ -252,6 +252,92 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
     return () => el.removeEventListener("scroll", sync);
   }, [scroll]);
 
+  useEffect(() => {
+    if (inspect || inside) return;
+    const el = scroll.el;
+    const n = SECTIONS.length - 1;
+    let idle = 0;
+    let raf = 0;
+    let gliding = false;
+    let held = false;
+    let last = el.scrollTop;
+    let dir = 0;
+    const page = () => (el.scrollHeight - el.clientHeight) / n;
+    const stop = () => {
+      cancelAnimationFrame(raf);
+      gliding = false;
+    };
+    const glide = (to: number) => {
+      const from = el.scrollTop;
+      const dist = to - from;
+      if (Math.abs(dist) < 1) return;
+      const dur = Math.min(950, 420 + Math.abs(dist) * 0.6);
+      const t0 = performance.now();
+      gliding = true;
+      const step = (now: number) => {
+        const k = Math.min(1, (now - t0) / dur);
+        const e = k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
+        el.scrollTop = from + dist * e;
+        if (k < 1) raf = requestAnimationFrame(step);
+        else {
+          gliding = false;
+          last = el.scrollTop;
+        }
+      };
+      raf = requestAnimationFrame(step);
+    };
+    /** Finish the move the visitor started: a nudge past 10% carries on to the next section, less springs back. */
+    const settle = () => {
+      if (held) return;
+      const p = page();
+      if (p <= 0) return;
+      const f = el.scrollTop / p;
+      const base = Math.floor(f + 1e-3);
+      const frac = f - base;
+      if (frac < 0.002) return;
+      const target = dir > 0 ? (frac > 0.1 ? base + 1 : base) : dir < 0 ? (frac < 0.9 ? base : base + 1) : Math.round(f);
+      glide(THREE.MathUtils.clamp(target, 0, n) * p);
+    };
+    const schedule = () => {
+      clearTimeout(idle);
+      idle = window.setTimeout(settle, 170);
+    };
+    const onScroll = () => {
+      if (gliding) return;
+      const top = el.scrollTop;
+      if (top !== last) dir = Math.sign(top - last);
+      last = top;
+      schedule();
+    };
+    const grab = () => {
+      held = true;
+      stop();
+    };
+    const release = () => {
+      if (!held) return;
+      held = false;
+      schedule();
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    el.addEventListener("wheel", stop, { passive: true });
+    el.addEventListener("pointerdown", grab);
+    el.addEventListener("touchstart", grab, { passive: true });
+    window.addEventListener("pointerup", release);
+    window.addEventListener("touchend", release);
+    window.addEventListener("keydown", stop);
+    return () => {
+      stop();
+      clearTimeout(idle);
+      el.removeEventListener("scroll", onScroll);
+      el.removeEventListener("wheel", stop);
+      el.removeEventListener("pointerdown", grab);
+      el.removeEventListener("touchstart", grab);
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("touchend", release);
+      window.removeEventListener("keydown", stop);
+    };
+  }, [scroll, inspect, inside]);
+
   useFrame((state, dt) => {
     const f = scroll.offset * (SECTIONS.length - 1);
     const i = Math.min(SECTIONS.length - 2, Math.floor(f));

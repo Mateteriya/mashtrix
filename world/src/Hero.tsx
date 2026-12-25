@@ -4,14 +4,14 @@ import type { Section } from "./sections";
 
 /** Star anchors in % of the screen: two arcs that hug the island from both sides. */
 const SPOTS: Spot[] = [
-  { x: 7, y: 52, side: "l" },
-  { x: 12.5, y: 64, side: "l" },
-  { x: 6.5, y: 76, side: "l" },
-  { x: 13, y: 88, side: "l" },
-  { x: 94, y: 30, side: "r" },
-  { x: 90, y: 44, side: "r" },
-  { x: 94.5, y: 58, side: "r" },
-  { x: 90.5, y: 72, side: "r" },
+  { x: 7, y: 50, side: "l" },
+  { x: 12.5, y: 61, side: "l" },
+  { x: 6.5, y: 72, side: "l" },
+  { x: 12, y: 83, side: "l" },
+  { x: 94, y: 29, side: "r" },
+  { x: 90, y: 42, side: "r" },
+  { x: 94.5, y: 55, side: "r" },
+  { x: 90.5, y: 68, side: "r" },
 ];
 
 const CHAINS = [[0, 1, 2, 3], [4, 5, 6, 7]];

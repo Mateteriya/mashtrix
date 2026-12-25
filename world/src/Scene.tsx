@@ -13,6 +13,14 @@ const lane = (n: number, top: number, bottom: number): Spot[] =>
     side: "l" as const,
   }));
 
+/** A path climbing the dark side of the building from the bottom up, first step at the foot. */
+const route = (n: number): Spot[] =>
+  Array.from({ length: n }, (_, i) => ({
+    x: i % 2 ? 12 : 4.5,
+    y: 88 - (64 * i) / Math.max(1, n - 1),
+    side: "l" as const,
+  }));
+
 const chainOf = (n: number) => [Array.from({ length: n }, (_, i) => i)];
 
 function Rich({ text: raw }: { text: string }) {
@@ -65,7 +73,8 @@ interface Props {
 export function Scene({ section: s, index, seen, away, lift, onLift, onInspect, onEnter }: Props) {
   const liftSide = s.lift?.[lift];
   const stars = liftSide?.items ?? s.stars;
-  const spots = stars ? (liftSide ? lane(stars.length, 45, 88) : lane(stars.length, 36, 83)) : [];
+  const isRoute = !liftSide && s.starsLayout === "route";
+  const spots = !stars ? [] : liftSide ? lane(stars.length, 45, 88) : isRoute ? route(stars.length) : lane(stars.length, 36, 83);
   const links = s.links ?? [];
   const mail = links.find((l) => l.href.startsWith("mailto:"));
   const rest = links.filter((l) => l !== mail);
@@ -81,7 +90,7 @@ export function Scene({ section: s, index, seen, away, lift, onLift, onInspect, 
   );
 
   return (
-    <div className={`scene scene--${s.side} scene--${s.id}${seen ? " is-in" : ""}${away ? " is-away" : ""}`}>
+    <div className={`scene scene--${s.side} scene--${s.id}${isRoute ? " scene--route" : ""}${seen ? " is-in" : ""}${away ? " is-away" : ""}`}>
       <div className="scene-veil" aria-hidden />
 
       <header className="scene-head">
@@ -115,7 +124,7 @@ export function Scene({ section: s, index, seen, away, lift, onLift, onInspect, 
           </>
         )}
         {mail && <MailLink href={mail.href} label={mail.label} />}
-        {!s.stars && linkRow}
+        {(!s.stars || isRoute) && linkRow}
         {s.door && (
           <button className="scene-door" onClick={onEnter}>
             <span>Войти в дом</span>
@@ -133,7 +142,7 @@ export function Scene({ section: s, index, seen, away, lift, onLift, onInspect, 
         />
       )}
 
-      {s.stars && linkRow && <footer className="scene-foot">{linkRow}</footer>}
+      {s.stars && !isRoute && linkRow && <footer className="scene-foot">{linkRow}</footer>}
     </div>
   );
 }

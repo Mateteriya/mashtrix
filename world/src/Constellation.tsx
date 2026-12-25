@@ -53,6 +53,8 @@ export function Constellation({ items: all, spots, chains, store }: Props) {
   const starRefs = useRef<(HTMLLIElement | null)[]>([]);
   const bodies = useRef<Body[]>([]);
   const suppressClick = useRef(false);
+  const spotsRef = useRef(spots);
+  spotsRef.current = spots;
 
   const segments = chains
     .flatMap((c) => c.slice(1).map((b, k) => [c[k], b] as const))
@@ -150,7 +152,8 @@ export function Constellation({ items: all, spots, chains, store }: Props) {
         els[i]?.style.setProperty("--t", `translate3d(${b.x.toFixed(2)}px, ${b.y.toFixed(2)}px, 0) rotate(${b.rot.toFixed(2)}deg)`);
       });
 
-      const pos = (i: number) => [(spots[i].x / 100) * w + bs[i].x, (spots[i].y / 100) * h + bs[i].y];
+      const sp = spotsRef.current;
+      const pos = (i: number) => [(sp[i].x / 100) * w + bs[i].x, (sp[i].y / 100) * h + bs[i].y];
       segments.forEach(([a, b], k) => {
         const [x1, y1] = pos(a);
         const [x2, y2] = pos(b);
@@ -195,8 +198,8 @@ export function Constellation({ items: all, spots, chains, store }: Props) {
         root.classList.add("is-dragging");
         el.classList.add("is-held");
       }
-      const hx = (spots[i].x / 100) * root.clientWidth;
-      const hy = (spots[i].y / 100) * root.clientHeight;
+      const hx = (spotsRef.current[i].x / 100) * root.clientWidth;
+      const hy = (spotsRef.current[i].y / 100) * root.clientHeight;
       d.tx = Math.max(16, Math.min(root.clientWidth - 16, hx + d.ox + dx)) - hx;
       d.ty = Math.max(84, Math.min(root.clientHeight - 40, hy + d.oy + dy)) - hy;
     };
