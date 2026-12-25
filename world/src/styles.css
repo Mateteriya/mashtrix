@@ -674,7 +674,7 @@ a:hover > .panel-go { transform: translate(2px, -2px); opacity: 1; }
   position: absolute;
   top: -13px;
   width: max-content;
-  max-width: 300px;
+  max-width: 330px;
   pointer-events: auto;
   cursor: grab;
   user-select: none;
@@ -689,7 +689,7 @@ a:hover > .panel-go { transform: translate(2px, -2px); opacity: 1; }
   display: inline-flex;
   align-items: baseline;
   gap: 5px;
-  font: 800 1.16rem / 1.3 var(--display);
+  font: 800 1.26rem / 1.28 var(--display);
   letter-spacing: 0.01em;
   text-decoration: none;
 }
@@ -765,8 +765,8 @@ a.star-title { cursor: pointer; }
 @keyframes starIn { from { opacity: 0; filter: blur(6px); transform: scale(0.6); } to { opacity: 1; filter: none; transform: none; } }
 
 @media (max-width: 1100px) {
-  .star-label { max-width: 220px; }
-  .star-title { font-size: 0.98rem; }
+  .star-label { max-width: 240px; }
+  .star-title { font-size: 1.06rem; }
   .star-note { font-size: 0.76rem; }
 }
 @media (max-width: 720px) {
@@ -985,7 +985,8 @@ a.star-title { cursor: pointer; }
 @keyframes spinBorder { to { --spin: 360deg; } }
 
 .scene .star-label { max-width: min(340px, 30vw); }
-.scene--route .star-label { max-width: 190px; }
+.scene--route .star-label { max-width: 215px; }
+.scene--route .star-title { font-size: 1.12rem; }
 .scene--route .scene-veil {
   background:
     radial-gradient(52% 82% at 100% 38%, rgba(5, 2, 16, 0.82), transparent 78%),

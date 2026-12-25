@@ -1,6 +1,6 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { Constellation, type Spot } from "./Constellation";
-import type { Section } from "./sections";
+import type { IndexItem, Section } from "./sections";
 import type { EscalatorDirection } from "./buildings/RegretRecyclingStation";
 
 const external = (href: string) => (href.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : {});
@@ -14,12 +14,15 @@ const lane = (n: number, top: number, bottom: number): Spot[] =>
   }));
 
 /** A path climbing the dark side of the building from the bottom up, first step at the foot. */
-const route = (n: number): Spot[] =>
-  Array.from({ length: n }, (_, i) => ({
-    x: i % 2 ? 12 : 4.5,
-    y: 88 - (64 * i) / Math.max(1, n - 1),
-    side: "l" as const,
-  }));
+const route = (items: IndexItem[]): Spot[] => {
+  const gaps = items.slice(1).map((it, i) => 1 + (items[i].note.length > 30 || it.note.length > 30 ? 0.5 : 0));
+  const total = gaps.reduce((a, b) => a + b, 0) || 1;
+  let y = 92;
+  return items.map((_, i) => {
+    if (i > 0) y -= (76 * gaps[i - 1]) / total;
+    return { x: i % 2 ? 9.8 : 3.6, y, side: "l" as const };
+  });
+};
 
 const chainOf = (n: number) => [Array.from({ length: n }, (_, i) => i)];
 
@@ -74,7 +77,7 @@ export function Scene({ section: s, index, seen, away, lift, onLift, onInspect, 
   const liftSide = s.lift?.[lift];
   const stars = liftSide?.items ?? s.stars;
   const isRoute = !liftSide && s.starsLayout === "route";
-  const spots = !stars ? [] : liftSide ? lane(stars.length, 45, 88) : isRoute ? route(stars.length) : lane(stars.length, 36, 83);
+  const spots = !stars ? [] : liftSide ? lane(stars.length, 45, 88) : isRoute ? route(stars) : lane(stars.length, 36, 83);
   const links = s.links ?? [];
   const mail = links.find((l) => l.href.startsWith("mailto:"));
   const rest = links.filter((l) => l !== mail);

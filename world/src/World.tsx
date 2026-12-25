@@ -286,7 +286,7 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
       };
       raf = requestAnimationFrame(step);
     };
-    /** Finish the move the visitor started: a nudge past 10% carries on to the next section, less springs back. */
+    /** Finish the move the visitor started: past 30% of a screen it carries on to the next section, less springs back. */
     const settle = () => {
       if (held) return;
       const p = page();
@@ -295,12 +295,12 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
       const base = Math.floor(f + 1e-3);
       const frac = f - base;
       if (frac < 0.002) return;
-      const target = dir > 0 ? (frac > 0.1 ? base + 1 : base) : dir < 0 ? (frac < 0.9 ? base : base + 1) : Math.round(f);
+      const target = dir > 0 ? (frac > 0.3 ? base + 1 : base) : dir < 0 ? (frac < 0.7 ? base : base + 1) : Math.round(f);
       glide(THREE.MathUtils.clamp(target, 0, n) * p);
     };
     const schedule = () => {
       clearTimeout(idle);
-      idle = window.setTimeout(settle, 170);
+      idle = window.setTimeout(settle, 320);
     };
     const onScroll = () => {
       if (gliding) return;
