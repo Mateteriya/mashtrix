@@ -184,6 +184,9 @@ export function Constellation({ items: all, spots, chains, store }: Props) {
 
   const onPointerDown = (i: number) => (e: ReactPointerEvent) => {
     if (e.button !== 0 || matchMedia(MOBILE).matches) return;
+    // Otherwise the press starts a text selection, and the next press drags that selection natively.
+    e.preventDefault();
+    window.getSelection()?.removeAllRanges();
     const b = bodies.current[i];
     const root = rootRef.current!;
     const el = starRefs.current[i]!;
@@ -196,6 +199,7 @@ export function Constellation({ items: all, spots, chains, store }: Props) {
       if (!d.moved) {
         d.moved = true;
         root.classList.add("is-dragging");
+        document.body.classList.add("is-dragging-star");
         el.classList.add("is-held");
       }
       const hx = (spotsRef.current[i].x / 100) * root.clientWidth;
@@ -210,6 +214,7 @@ export function Constellation({ items: all, spots, chains, store }: Props) {
       const d = b.drag!;
       b.drag = null;
       root.classList.remove("is-dragging");
+      document.body.classList.remove("is-dragging-star");
       el.classList.remove("is-held");
       if (d.moved) {
         b.pin = [d.tx / root.clientWidth, d.ty / root.clientHeight];
@@ -266,7 +271,7 @@ export function Constellation({ items: all, spots, chains, store }: Props) {
             <li
               key={item.title}
               ref={(el) => { starRefs.current[i] = el; }}
-              className={`star star--${spot.side}${pinned ? " is-pinned" : ""}`}
+              className={`star star--${spot.side}${item.badge ? " star--key" : ""}${pinned ? " is-pinned" : ""}`}
               style={style}
             >
               <div
@@ -277,10 +282,12 @@ export function Constellation({ items: all, spots, chains, store }: Props) {
                 onClickCapture={(e) => { if (suppressClick.current) { e.preventDefault(); e.stopPropagation(); } }}
               >
                 <span className="star-grip" onDoubleClick={() => unpin(i)} aria-hidden>
+                  {item.badge && <i className="star-orbit" />}
                   <i className="star-halo" />
                   <i className="star-dot" />
                 </span>
                 <div className="star-label">
+                  {item.badge && <span className="star-badge">{item.badge}</span>}
                   {item.href ? (
                     <a className="star-title" href={item.href} target="_blank" rel="noreferrer" draggable={false}>
                       <span className="star-name gloss">{item.title}</span>

@@ -668,7 +668,7 @@ a:hover > .panel-go { transform: translate(2px, -2px); opacity: 1; }
 }
 @keyframes pinSpin { to { rotate: 360deg; } }
 .star.is-held .star-grip, .constellation.is-dragging, .constellation.is-dragging * { cursor: grabbing !important; }
-.constellation.is-dragging { user-select: none; }
+.constellation.is-dragging, body.is-dragging-star, body.is-dragging-star * { user-select: none; -webkit-user-select: none; }
 
 .star-label {
   position: absolute;
@@ -721,6 +721,42 @@ a.star-title { cursor: pointer; }
   animation: sheenNow 0.9s ease-out both;
   filter: saturate(1.45) drop-shadow(0 1.5px 0 color-mix(in srgb, var(--c) 45%, #14052a)) drop-shadow(0 0 8px var(--c)) drop-shadow(0 0 20px color-mix(in srgb, var(--c2) 70%, transparent)) drop-shadow(0 2px 2px rgba(5, 2, 16, 0.9));
 }
+.star--key .star-dot { transform: scale(1.3); }
+.star--key.is-hot .star-dot { transform: scale(1.8); }
+.star-orbit {
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 1px dashed color-mix(in srgb, var(--c) 70%, transparent);
+  animation: pinSpin 10s linear infinite;
+}
+.star-orbit::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  background: var(--c2);
+  box-shadow: 0 0 6px var(--c2), 0 0 12px var(--c);
+}
+.star-badge {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  margin-bottom: 3px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font: 700 0.58rem / 1.5 var(--display);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #1a0830;
+  background: linear-gradient(100deg, var(--c), var(--c2));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--c) 55%, transparent);
+}
+.star--r .star-badge { left: auto; right: 0; }
 .star-title .panel-go { color: var(--c2); filter: drop-shadow(0 0 5px var(--c2)); transition: transform 0.3s; }
 .star.is-hot .panel-go { transform: translate(2px, -2px); }
 .star-note {
@@ -772,7 +808,7 @@ a.star-title { cursor: pointer; }
 @media (max-width: 720px) {
   .hero-head { top: 11vh; max-width: 88vw; }
   .hero-title { font-size: 3.4rem; }
-  .stars-lines, .star-grip, .star-note { display: none; }
+  .stars-lines, .star-grip, .star-note, .star-badge { display: none; }
   .stars { position: absolute; left: 5vw; right: 5vw; bottom: 10vh; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
   .star, .star-body { position: static; transform: none; }
   .star-label, .star--r .star-label, .star.is-hot .star-label { position: static; text-align: left; max-width: none; transform: none; cursor: auto; }
@@ -986,7 +1022,7 @@ a.star-title { cursor: pointer; }
 
 .scene .star-label { max-width: min(340px, 30vw); }
 .scene--route .star-label { max-width: 215px; }
-.scene--route .star-title { font-size: 1.12rem; }
+.scene--route .star-title { font-size: 1.02rem; }
 .scene--route .star-note { font-size: 0.78rem; line-height: 1.32; }
 .scene--route .scene-veil {
   background:

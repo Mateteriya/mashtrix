@@ -13,17 +13,23 @@ const lane = (n: number, top: number, bottom: number): Spot[] =>
     side: "l" as const,
   }));
 
-/**
- * A path wrapped around the dark side of the building: it starts under the building,
- * climbs the left edge in a zigzag and ends above the roof.
- */
+/** Hand-placed around the lighthouse: first star under it, the climb on its dark side, last above the roof. */
+const ROUTE: Spot[] = [
+  { x: 19.5, y: 93, side: "l" },
+  { x: 5.2, y: 90.5, side: "l" },
+  { x: 3.1, y: 81, side: "l" },
+  { x: 2.7, y: 69.5, side: "l" },
+  { x: 4.1, y: 58.5, side: "l" },
+  { x: 3.6, y: 44.5, side: "l" },
+  { x: 10.1, y: 33.3, side: "l" },
+  { x: 3.6, y: 25.7, side: "l" },
+  { x: 6.1, y: 18, side: "l" },
+  { x: 20.8, y: 11, side: "l" },
+];
+
 const route = (n: number): Spot[] => {
-  const climb = Math.max(1, n - 3);
-  return Array.from({ length: n }, (_, i) => {
-    if (i === 0) return { x: 27, y: 92.5, side: "l" as const };
-    if (i === n - 1) return { x: 31.5, y: 15, side: "l" as const };
-    return { x: i % 2 ? 3.6 : 10.2, y: 84 - (70 * (i - 1)) / climb, side: "l" as const };
-  });
+  if (n <= ROUTE.length) return ROUTE.slice(0, n);
+  return Array.from({ length: n }, (_, i) => ({ x: i % 2 ? 10 : 3.6, y: 90 - (78 * i) / (n - 1), side: "l" as const }));
 };
 
 const chainOf = (n: number) => [Array.from({ length: n }, (_, i) => i)];

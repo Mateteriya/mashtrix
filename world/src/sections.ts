@@ -23,6 +23,8 @@ export interface IndexItem {
   href?: string;
   color?: string;
   tint?: string;
+  /** Small tag above the name for a star that opens or closes a chain. */
+  badge?: string;
 }
 
 export interface Section {
@@ -150,7 +152,7 @@ const ABOUT = IS_OPEN
 
 /** What making a product involves, drawn as stars beside the lighthouse; the stages mix in any order. */
 const STAGES: IndexItem[] = [
-  { title: "Замысел", note: "идея и концепция", color: "#ffd23f", tint: "#ffa52f" },
+  { title: "Замысел", note: "идея и концепция", color: "#ffd23f", tint: "#ffa52f", badge: "старт" },
   { title: "Правила", note: "механика и логика", color: "#ff9a3d", tint: "#ff5c6c" },
   { title: "Сценарии", note: "пути пользователя", color: "#ff5fa2", tint: "#ff8ae0" },
   { title: "Интерфейс", note: "экраны и стиль, адаптивная вёрстка, фронтенд", color: "#c77dff", tint: "#8f7bff" },
@@ -159,7 +161,7 @@ const STAGES: IndexItem[] = [
   { title: "Мобильное", note: "Android-приложение, push-уведомления", color: "#ff8fd8", tint: "#ffc38a" },
   { title: "Звук", note: "музыка и озвучка", color: "#6fb8ff", tint: "#b98bff" },
   { title: "Тестирование", note: "проверка на живых экранах", color: "#3dffb0", tint: "#2ff3d0" },
-  { title: "Запуск", note: "деплой на Vercel и серверы, домены, отклики", color: "#b4ff6a", tint: "#ffe45c" },
+  { title: "Запуск", note: "деплой на Vercel и серверы, домены, отклики", color: "#b4ff6a", tint: "#ffe45c", badge: "финиш" },
 ];
 
 export const SECTIONS: Section[] = [
