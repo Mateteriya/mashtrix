@@ -25,6 +25,7 @@ const NAV: Record<string, string> = {
 };
 
 const MAX_DPR = Math.min(1.5, window.devicePixelRatio || 1);
+const CAN_ARRANGE = import.meta.env.DEV && !IS_OPEN;
 
 interface PanelsProps {
   index: number;
@@ -205,7 +206,7 @@ export default function App() {
         <SoundButton />
         </div>
       </header>
-      {!IS_OPEN && index === 0 && !inspect && !inside && (
+      {CAN_ARRANGE && index === 0 && !inspect && !inside && (
         <button type="button" className={`arrange-toggle${arranging ? " is-on" : ""}`} onClick={() => setArrange(!arranging)}>
           {arranging ? "Готово" : "Расстановка"}
         </button>

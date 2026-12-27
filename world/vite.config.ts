@@ -42,7 +42,7 @@ export default defineConfig(({ mode }) => {
   const open = mode === "open";
   return {
     plugins: [react(), open && resume()],
-    base: "./",
+    base: process.env.PAGES_BASE || "./",
     build: {
       outDir: resolve(portfolioRoot, "site", open ? "open" : "studio"),
       emptyOutDir: true,
