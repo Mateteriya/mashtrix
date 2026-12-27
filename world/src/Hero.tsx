@@ -2,23 +2,29 @@ import { useProgress } from "@react-three/drei";
 import { Constellation, type Spot } from "./Constellation";
 import type { Section } from "./sections";
 
+interface Props {
+  section: Section;
+  away: boolean;
+  onExhibit?: (id: string) => void;
+}
+
 /** Star anchors in % of the screen: two arcs that hug the island from both sides. */
 const SPOTS: Spot[] = [
-  { x: 7, y: 50, side: "l" },
-  { x: 12.5, y: 61, side: "l" },
-  { x: 6.5, y: 72, side: "l" },
-  { x: 12, y: 83, side: "l" },
-  { x: 94, y: 29, side: "r" },
-  { x: 90, y: 42, side: "r" },
-  { x: 94.5, y: 63.5, side: "r" },
-  { x: 90.5, y: 83, side: "r" },
+  { x: 6.39, y: 48.36, side: "l" },
+  { x: 1.94, y: 60.06, side: "l" },
+  { x: 5.39, y: 70.02, side: "l" },
+  { x: 2.61, y: 81.24, side: "l" },
+  { x: 69.35, y: 19.34, side: "r", scale: 0.91 },
+  { x: 98.22, y: 40.52, side: "r" },
+  { x: 98.33, y: 12.48, side: "r" },
+  { x: 91.62, y: 85.4, side: "r" },
 ];
 
 const CHAINS = [[0, 1, 2, 3], [4, 5, 6, 7]];
 
 export const nb = (s: string) => s.replace(/ — /g, "\u00a0— ");
 
-export function Hero({ section, away }: { section: Section; away: boolean }) {
+export function Hero({ section, away, onExhibit }: Props) {
   const { active } = useProgress();
   return (
     <div className={`hero${active ? "" : " is-ready"}${away ? " is-away" : ""}`}>
@@ -42,7 +48,7 @@ export function Hero({ section, away }: { section: Section; away: boolean }) {
         ))}
       </header>
 
-      <Constellation items={section.index ?? []} spots={SPOTS} chains={CHAINS} store="mashter.stars.v1" />
+      <Constellation items={section.index ?? []} spots={SPOTS} chains={CHAINS} store="mashter.stars.v6" onExhibit={onExhibit} />
 
       {section.foot && (
         <footer className="hero-foot">

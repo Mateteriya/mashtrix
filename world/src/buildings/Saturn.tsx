@@ -8,6 +8,7 @@ interface SaturnProps {
   position: [number, number, number];
   scale?: number;
   rotationSpeed?: number;
+  tone?: "gold" | "lilac";
 }
 
 /**
@@ -19,19 +20,20 @@ export default function Saturn({
   position,
   scale = 1,
   rotationSpeed = 0.1,
+  tone = "gold",
 }: SaturnProps) {
   const groupRef = useRef<THREE.Group>(null);
   const ringsRef = useRef<THREE.Group>(null);
+  const lilac = tone === "lilac";
 
-  // Цвета Сатурна
-  const planetColor = new THREE.Color(0xfad5a5); // Золотисто-бежевый
-  const ringColor = new THREE.Color(0xd4a574); // Коричнево-золотистый для колец
-  const glowColor = new THREE.Color(0xffd700); // Золотистое свечение
+  const planetColor = new THREE.Color(lilac ? 0x6d3dff : 0xfad5a5);
+  const ringColor = new THREE.Color(lilac ? 0xff2bd6 : 0xd4a574);
+  const glowColor = new THREE.Color(lilac ? 0x7a5cff : 0xffd700);
 
   // Размеры
   const planetRadius = 0.5 * scale;
-  const ringInnerRadius = planetRadius * 1.35;
-  const ringOuterRadius = planetRadius * 2.2;
+  const ringInnerRadius = planetRadius * (lilac ? 1.28 : 1.35);
+  const ringOuterRadius = planetRadius * (lilac ? 2.62 : 2.2);
   const ringThickness = 0.02 * scale;
 
   // Анимация вращения
@@ -60,9 +62,9 @@ export default function Saturn({
         <meshStandardMaterial
           color={planetColor}
           emissive={glowColor}
-          emissiveIntensity={0.2}
-          metalness={0.3}
-          roughness={0.7}
+          emissiveIntensity={lilac ? 0.42 : 0.2}
+          metalness={lilac ? 0.18 : 0.3}
+          roughness={lilac ? 0.42 : 0.7}
         />
       </mesh>
 
@@ -72,7 +74,9 @@ export default function Saturn({
         // Вычисляем радиус сферы на этой высоте Y (планета сужается к полюсам)
         const horizontalRadius = Math.sqrt(planetRadius * planetRadius - y * y);
         // Неоновые цвета для полос Сатурна - яркие, светящиеся
-        const colors = [
+        const colors = lilac
+          ? [0xc4b5fd, 0x6d4dff, 0x4f7dff, 0x8b6cff, 0xa78bfa, 0x4f46e5, 0x818cf8, 0x67e8f9, 0x9d8cff]
+          : [
           0xffd700, // Неоновый золотой
           0xffa500, // Неоновый оранжевый
           0xffeb3b, // Неоновый желтый
@@ -108,11 +112,11 @@ export default function Saturn({
             <meshStandardMaterial
               color={colors[i]}
               emissive={colors[i]}
-              emissiveIntensity={0.8}
+              emissiveIntensity={lilac ? 1.35 : 0.8}
               metalness={0.1}
               roughness={0.3}
               transparent
-              opacity={0.6}
+              opacity={lilac ? 0.88 : 0.6}
               side={THREE.DoubleSide}
             />
           </mesh>
@@ -125,7 +129,7 @@ export default function Saturn({
         <meshBasicMaterial
           color={glowColor}
           transparent
-          opacity={0.1}
+          opacity={lilac ? 0.28 : 0.1}
           side={THREE.BackSide}
           depthWrite={false}
         />
@@ -134,54 +138,73 @@ export default function Saturn({
       {/* Кольца Сатурна */}
       <group ref={ringsRef} renderOrder={1}>
         {/* Основное кольцо - состоит из множества вложенных колец с разными оттенками */}
-        {Array.from({ length: 8 }).map((_, ringIndex) => {
-          // Разбиваем кольцо на несколько вложенных колец
-          const totalRings = 8;
-          const ringWidth = (ringOuterRadius - ringInnerRadius) / totalRings;
-          const innerR = ringInnerRadius + ringIndex * ringWidth;
-          const outerR = ringInnerRadius + (ringIndex + 1) * ringWidth;
-          
-          // Разные оттенки коричнево-золотистого цвета
-          const colorVariations = [
-            0xd4a574, // Базовый коричнево-золотистый
-            0xc9a882, // Чуть светлее
-            0xdeb887, // Еще светлее
-            0xe6c89a, // Светло-бежевый
-            0xd4a574, // Базовый
-            0xc9a882, // Чуть светлее
-            0xdeb887, // Еще светлее
-            0xe6c89a, // Светло-бежевый
+        {(() => {
+          const lilacBands = [
+            { color: 0x3a14ff, w: 0.46 },
+            { color: 0x00eaff, w: 1.34 },
+            { color: 0x7428ff, w: 0.13 },
+            { color: 0xff24d6, w: 0.9 },
+            { color: 0x1638ff, w: 0.15 },
+            { color: 0xd8b8ff, w: 0.64 },
+            { color: 0x55d4ff, w: 0.11 },
+            { color: 0x2a10ff, w: 1.26 },
+            { color: 0x8e32ff, w: 0.2 },
+            { color: 0x00d6ff, w: 0.94 },
+            { color: 0xff36e8, w: 0.12 },
+            { color: 0x2254ff, w: 0.72 },
+            { color: 0xceb0ff, w: 0.16 },
+            { color: 0x3412ff, w: 1.12 },
+            { color: 0x6cdcff, w: 0.1 },
+            { color: 0x7c2aff, w: 0.5 },
+            { color: 0x1234ff, w: 1.02 },
+            { color: 0xe4c8ff, w: 0.14 },
+            { color: 0x00c4ff, w: 0.56 },
+            { color: 0x4618ff, w: 0.4 },
+            { color: 0xff2cde, w: 0.34 },
+            { color: 0x0e28ff, w: 0.13 },
+            { color: 0x5a1eff, w: 0.86 },
+            { color: 0x3ed2ff, w: 0.18 },
+            { color: 0x3010ff, w: 0.48 },
+            { color: 0xd4b6ff, w: 0.19 },
           ];
-          const currentColor = colorVariations[ringIndex % colorVariations.length];
-          
-          return (
+          const goldBands = [0xd4a574, 0xc9a882, 0xdeb887, 0xe6c89a, 0xd4a574, 0xc9a882, 0xdeb887, 0xe6c89a].map((color) => ({ color, w: 1 }));
+          const bands = lilac ? lilacBands : goldBands;
+          const weight = bands.reduce((sum, band) => sum + band.w, 0);
+          let cursor = ringInnerRadius;
+          return bands.map((band, ringIndex) => {
+            const innerR = cursor;
+            const outerR = cursor + ((ringOuterRadius - ringInnerRadius) * band.w) / weight;
+            cursor = outerR;
+            const currentColor = band.color;
+            return (
             <mesh key={`main-ring-${ringIndex}`} rotation={[Math.PI / 2, 0, 0]}>
               <ringGeometry args={[innerR, outerR, 64]} />
               <meshStandardMaterial
                 color={currentColor}
-                emissive={glowColor}
-                emissiveIntensity={0.1}
-                metalness={0.5}
-                roughness={0.6}
+                emissive={lilac ? currentColor : glowColor}
+                emissiveIntensity={lilac ? 1.72 : 0.1}
+                metalness={0.05}
+                roughness={0.35}
                 transparent
-                opacity={0.9}
+                opacity={1}
+                toneMapped
                 side={THREE.DoubleSide}
               />
             </mesh>
-          );
-        })}
+            );
+          });
+        })()}
 
         {/* Внутреннее кольцо (более темное) - отодвинуто дальше от планеты */}
         <mesh rotation={[Math.PI / 2, 0, 0]}>
           <ringGeometry args={[ringInnerRadius * 0.85, ringInnerRadius, 64]} />
           <meshStandardMaterial
-            color={0xb8956a}
-            emissive={glowColor}
-            emissiveIntensity={0.05}
-            metalness={0.6}
-            roughness={0.7}
-            transparent
-            opacity={0.6}
+            color={lilac ? "#3a18ff" : "#b8956a"}
+            emissive={lilac ? "#3a18ff" : glowColor}
+            emissiveIntensity={lilac ? 1.05 : 0.05}
+            metalness={0.2}
+            roughness={0.45}
+            toneMapped
             side={THREE.DoubleSide}
           />
         </mesh>
@@ -190,13 +213,12 @@ export default function Saturn({
         <mesh rotation={[Math.PI / 2, 0, 0]}>
           <ringGeometry args={[ringOuterRadius, ringOuterRadius * 1.1, 64]} />
           <meshStandardMaterial
-            color={ringColor}
-            emissive={glowColor}
-            emissiveIntensity={0.15}
-            metalness={0.4}
-            roughness={0.7}
-            transparent
-            opacity={0.5}
+            color={lilac ? "#4a22ff" : ringColor}
+            emissive={lilac ? "#4a22ff" : glowColor}
+            emissiveIntensity={lilac ? 1.45 : 0.15}
+            metalness={0.08}
+            roughness={0.32}
+            toneMapped
             side={THREE.DoubleSide}
           />
         </mesh>

@@ -120,7 +120,7 @@ export default function DataCore({
   });
 
   return (
-    <group ref={groupRef} position={[position[0], baseHeight / 2, position[2]]}>
+    <group ref={groupRef} position={[position[0], position[1], position[2]]}>
       {/* Аура: три слоя, снаружи объектов. Фундамент рисуется в прозрачном проходе после ауры (renderOrder 10 > -2), чтобы не перекрываться */}
       <mesh position={[0, foundationCenterY, 0]} renderOrder={-2}>
         <boxGeometry args={[baseWidth * 1.1 + auraOverhang * 2, foundationHeight + auraMargin, baseDepth * 1.1 + auraOverhang * 2]} />

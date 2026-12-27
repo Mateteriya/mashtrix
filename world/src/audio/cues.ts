@@ -1,5 +1,5 @@
 import { audio, getSoundSettings, loadBuffer, onAudioReady } from "./engine";
-import { MOTIF, midiHz, moodRoot } from "./music";
+import { MOTIF, midiHz, moodMinor, moodRoot } from "./music";
 
 type Bus = "sfx" | "house";
 type CueOptions = { mood?: number; on?: boolean; strength?: number };
@@ -17,6 +17,7 @@ export const CUES = {
   "door.enter": { where: "Вход в домик: мотив острова вверх", src: null as string | null, bus: "sfx" as Bus, gain: 0.7 },
   "door.exit": { where: "Выход из домика: мотив острова вниз", src: null as string | null, bus: "sfx" as Bus, gain: 0.55 },
   "link.open": { where: "Клик по вывеске-ссылке перед открытием проекта", src: null as string | null, bus: "sfx" as Bus, gain: 0.6 },
+  "note.bells": { where: "Клик по Ноте: короткие колокольчики в тональности острова", src: null as string | null, bus: "sfx" as Bus, gain: 0.55 },
 };
 
 export type CueId = keyof typeof CUES;
@@ -114,6 +115,19 @@ const SYNTH: Record<CueId, (ctx: Ctx, out: AudioNode, t: number, o: CueOptions) 
     tone(ctx, out, midiHz(84), t, 0.07, 0.5, "sine");
     tone(ctx, out, midiHz(91), t + 0.07, 0.06, 0.7, "sine");
   },
+  "note.bells": (ctx, out, t, o) => {
+    const mood = o.mood ?? 0;
+    const root = moodRoot(mood);
+    const third = moodMinor(mood) ? 3 : 4;
+    const phrase = [12, 12 + 7, 12 + third, 24, 12 + 7, 12 + third];
+    const at = [0, 0.11, 0.22, 0.36, 0.5, 0.64];
+    phrase.forEach((step, i) => {
+      const hz = midiHz(root + step);
+      const peak = i === 0 || i === 3 ? 0.055 : 0.038;
+      tone(ctx, out, hz, t + at[i], peak, 0.42, "sine");
+      tone(ctx, out, hz * 2, t + at[i], peak * 0.18, 0.22, "sine");
+    });
+  },
 };
 
 /**
@@ -121,7 +135,7 @@ const SYNTH: Record<CueId, (ctx: Ctx, out: AudioNode, t: number, o: CueOptions) 
  * however late the browser starts it; a live envelope started late loses its attack, and a short
  * click comes out almost silent. The water drops stay live: they are scheduled a second ahead.
  */
-const LENGTH: Partial<Record<CueId, number>> = { "panel.button": 1, "panel.lever": 0.65, "door.enter": 1.9, "door.exit": 1.5, "link.open": 0.85 };
+const LENGTH: Partial<Record<CueId, number>> = { "panel.button": 1, "panel.lever": 0.65, "door.enter": 1.9, "door.exit": 1.5, "link.open": 0.85, "note.bells": 1.15 };
 const rendered = new Map<string, Promise<AudioBuffer | null>>();
 
 function prerender(id: CueId, o: CueOptions, sampleRate: number): Promise<AudioBuffer | null> {
@@ -145,6 +159,7 @@ onAudioReady((g) => {
     prerender("door.exit", { mood }, sr);
   }
   prerender("link.open", {}, sr);
+  for (let mood = 0; mood < 6; mood++) prerender("note.bells", { mood }, sr);
 });
 
 export function playCue(id: CueId, o: CueOptions = {}) {

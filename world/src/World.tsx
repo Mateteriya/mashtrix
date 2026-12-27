@@ -9,6 +9,14 @@ import RegretRecyclingStation, { type EscalatorDirection, type EscalatorPath } f
 import CalmPowerStation from "./buildings/CalmPowerStation";
 import Saturn from "./buildings/Saturn";
 import PurplePlanet from "./buildings/PurplePlanet";
+import DataCore from "./buildings/DataCore";
+import SkillsLibrary from "./buildings/SkillsLibrary";
+import PrototypingLab from "./buildings/PrototypingLab";
+import { BrainLandscape, BRAIN_TOP, LAND_LIFT, brainSurfaceY } from "./BrainLandscape";
+import { MiniWorld } from "./MiniWorld";
+import { Movable } from "./Arrange";
+import { getPose, isArrange, useLayoutVersion, type LayoutId } from "./layout";
+import { LINK_RICH, LINKS, onLinkPulse } from "./links";
 import { SECTIONS, type LiftItem, type Vec3 } from "./sections";
 import { ANCHORS, CalmInterior, GLANCE, GLANCE_POSES, MOODS, RoomSchema, requestGlance, resetGlances } from "./Interior";
 import { MOOD_GLYPHS, SWITCH_GLYPHS } from "./PanelGlyphs";
@@ -56,9 +64,36 @@ export function goToSection(id: string) {
 
 const SIDE_SHIFT: Record<string, [number, number]> = { left: [-0.17, 0], right: [0.17, 0], center: [-0.03, -0.05] };
 
-const DOOR_FRONT = new THREE.Vector3(1.2, 1.1, 6.7);
-const ROOM_EYE = new THREE.Vector3(1.2, 1.16, 5.12);
-const ROOM_CENTER = new THREE.Vector3(1.2, 1.12, 4.6);
+const SECTION_HOME: Record<string, LayoutId> = {
+  about: "lighthouse",
+  core: "core",
+  projects: "observatory",
+  library: "library",
+  now: "station",
+  lab: "lab",
+  contact: "calm",
+};
+
+function shiftedCamera(sectionId: string, point: Vec3): Vec3 {
+  const id = SECTION_HOME[sectionId];
+  if (!id) return point;
+  const pose = getPose(id);
+  const home = {
+    lighthouse: [-5.2, 1],
+    core: [-9.2, -2.4],
+    observatory: [0, -4.5],
+    library: [9.4, -3.2],
+    station: [5.4, 0.4],
+    lab: [-8.6, 5.2],
+    calm: [1.2, 4.6],
+  }[id];
+  if (!home) return point;
+  return [point[0] + pose.x - home[0], point[1], point[2] + pose.z - home[1]];
+}
+
+const DOOR_FRONT = new THREE.Vector3(1.2, 1.1 + LAND_LIFT, 6.7);
+const ROOM_EYE = new THREE.Vector3(1.2, 1.16 + LAND_LIFT, 5.12);
+const ROOM_CENTER = new THREE.Vector3(1.2, 1.12 + LAND_LIFT, 4.6);
 const PANEL_VIEW = new THREE.Vector3(0, 0.06, 0.68);
 const ROOM_MIN = new THREE.Vector3(1.2 - 0.64, 0, 4.6 - 0.3);
 const ROOM_MAX = new THREE.Vector3(1.2 + 0.64, 0, 4.6 + 0.64);
@@ -96,8 +131,9 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
   const lookEuler = useMemo(() => new THREE.Euler(), []);
   const scroll = useScroll();
   const { camera, pointer, size } = useThree();
-  const cams = useMemo(() => SECTIONS.map((s) => v(s.camera)), []);
-  const targets = useMemo(() => SECTIONS.map((s) => v(s.target)), []);
+  const layoutTick = useLayoutVersion();
+  const cams = useMemo(() => SECTIONS.map((s) => v(shiftedCamera(s.id, s.camera))), [layoutTick]);
+  const targets = useMemo(() => SECTIONS.map((s) => v(shiftedCamera(s.id, s.target))), [layoutTick]);
   const shifts = useMemo(() => SECTIONS.map((s) => SIDE_SHIFT[s.side] ?? [0, 0]), []);
   const look = useRef(v(SECTIONS[0].target));
   const goalPos = useMemo(() => new THREE.Vector3(), []);
@@ -457,10 +493,12 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
     } else {
       ride.current.applied = 0;
       ride.current.weight = 0;
-      goalPos.copy(DOOR_FRONT);
-      goalLook.copy(ROOM_CENTER);
+      const calm = getPose("calm");
+      const doorShift = new THREE.Vector3(calm.x - 1.2, 0, calm.z - 4.6);
+      goalPos.copy(DOOR_FRONT).add(doorShift);
+      goalLook.copy(ROOM_CENTER).add(doorShift);
       kk = 1 - Math.exp(-dt * 2.6);
-      if (camera.position.distanceTo(DOOR_FRONT) < 0.3) {
+      if (camera.position.distanceTo(goalPos) < 0.3) {
         stage.current = st === "approach" ? "in" : "out";
         if (st === "approach") onDeep(true);
       }
@@ -529,23 +567,244 @@ function Islet({ position, radius, rim = "#7c5cff" }: { position: [number, numbe
   );
 }
 
-function Path({ from, to, color = "#a78bfa" }: { from: Vec3; to: Vec3; color?: string }) {
-  const geo = useMemo(() => {
-    const a = v(from), b = v(to);
-    const mid = a.clone().lerp(b, 0.5);
-    mid.y += 0.05;
-    mid.x += (b.z - a.z) * 0.12;
-    mid.z -= (b.x - a.x) * 0.12;
-    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3([a, mid, b]), 48, 0.03, 6, false);
-  }, [from, to]);
-  const mat = useRef<THREE.MeshStandardMaterial>(null);
+const LINK_RIM: Partial<Record<LayoutId, number>> = {
+  lighthouse: 1.55,
+  observatory: 1.95,
+  station: 1.85,
+  calm: 2.15,
+  core: 1.65,
+  library: 1.7,
+  lab: 1.6,
+  note: 0.58,
+  plate: 0.95,
+};
+
+const CORE_R = 0.011;
+const HALO_R = 0.022;
+const MESH_CORE_R = 0.0052;
+const MESH_HALO_R = 0.0105;
+const PATH_IDS: LayoutId[] = ["lighthouse", "observatory", "station", "calm", "core", "library", "lab", "note", "plate"];
+const pathLayoutWatch = { at: -1, key: "" };
+
+function pathLayoutStamp(time: number) {
+  if (pathLayoutWatch.at === time) return pathLayoutWatch.key;
+  let key = "";
+  for (const id of PATH_IDS) {
+    const pose = getPose(id);
+    key += `${pose.x.toFixed(2)}:${pose.z.toFixed(2)}|`;
+  }
+  pathLayoutWatch.at = time;
+  pathLayoutWatch.key = key;
+  return key;
+}
+
+function islandPoint(x: number, z: number, towardX: number, towardZ: number) {
+  let px = x;
+  let pz = z;
+  for (let i = 0; i < 8 && brainSurfaceY(px, pz) < BRAIN_TOP - 0.35; i++) {
+    px += (towardX - px) * 0.28;
+    pz += (towardZ - pz) * 0.28;
+  }
+  return { x: px, z: pz };
+}
+
+function rimPoint(fromId: LayoutId, toId: LayoutId) {
+  const from = getPose(fromId);
+  const to = getPose(toId);
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const reach = Math.min(LINK_RIM[fromId] ?? 1.2, len * 0.42);
+  return islandPoint(from.x + (dx / len) * reach, from.z + (dz / len) * reach, from.x, from.z);
+}
+
+function segmentGap(ax: number, az: number, bx: number, bz: number, px: number, pz: number) {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const len = dx * dx + dz * dz || 1;
+  const t = Math.min(1, Math.max(0, ((px - ax) * dx + (pz - az) * dz) / len));
+  return { t, dist: Math.hypot(px - (ax + dx * t), pz - (az + dz * t)), x: ax + dx * t, z: az + dz * t };
+}
+
+function pathCurve(fromId: LayoutId, toId: LayoutId) {
+  const start = rimPoint(fromId, toId);
+  const end = rimPoint(toId, fromId);
+  const pts = [start];
+  let cursor = start;
+  for (let hop = 0; hop < 3; hop++) {
+    let hit: { id: LayoutId; t: number; dist: number; x: number; z: number } | null = null;
+    for (const id of PATH_IDS) {
+      if (id === fromId || id === toId) continue;
+      const spot = getPose(id);
+      const gap = segmentGap(cursor.x, cursor.z, end.x, end.z, spot.x, spot.z);
+      const radius = (LINK_RIM[id] ?? 1.1) + 0.22;
+      if (gap.t > 0.08 && gap.t < 0.92 && gap.dist < radius && (!hit || gap.dist < hit.dist)) {
+        hit = { id, ...gap };
+      }
+    }
+    if (!hit) break;
+    const spot = getPose(hit.id);
+    let nx = -(end.z - cursor.z);
+    let nz = end.x - cursor.x;
+    const nlen = Math.hypot(nx, nz) || 1;
+    nx /= nlen;
+    nz /= nlen;
+    const radius = (LINK_RIM[hit.id] ?? 1.1) + 0.34;
+    const side = (hit.x - spot.x) * nx + (hit.z - spot.z) * nz >= 0 ? 1 : -1;
+    const detour = islandPoint(spot.x + nx * side * radius, spot.z + nz * side * radius, spot.x, spot.z);
+    pts.push(detour);
+    cursor = detour;
+  }
+  pts.push(end);
+  const raw = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p.x, 0, p.z)), false, "catmullrom", 0);
+  const spaced = raw.getPoints(20);
+  const base = BRAIN_TOP + 0.035;
+  return new THREE.CatmullRomCurve3(spaced.map((p, i) => {
+    const t = i / (spaced.length - 1);
+    return new THREE.Vector3(p.x, base - Math.sin(t * Math.PI) * 0.055, p.z);
+  }), false, "catmullrom", 0.2);
+}
+
+const FLASH = 0.11;
+const BURST = 2.1;
+const HOLD = 4;
+const RELEASE = 1.1;
+
+function Path({ id, fromId, toId, color = "#a78bfa", primary = false }: { id: string; fromId: LayoutId; toId: LayoutId; color?: string; primary?: boolean }) {
+  const coreR = primary ? CORE_R : MESH_CORE_R;
+  const haloR = primary ? HALO_R : MESH_HALO_R;
+  const tubular = primary ? 48 : 32;
+  const core = useRef<THREE.Mesh>(null);
+  const halo = useRef<THREE.Mesh>(null);
+  const mat = useRef<THREE.MeshBasicMaterial>(null);
+  const haloMat = useRef<THREE.MeshBasicMaterial>(null);
+  const bead = useRef<THREE.Mesh>(null);
+  const beadB = useRef<THREE.Mesh>(null);
+  const beadC = useRef<THREE.Mesh>(null);
+  const joinA = useRef<THREE.Mesh>(null);
+  const joinB = useRef<THREE.Mesh>(null);
+  const burstAt = useRef(-1);
+  const curve = useRef(pathCurve(fromId, toId));
+  const stamp = useRef("");
+  const idle = useMemo(() => new THREE.Color(color), [color]);
+  const rich = useMemo(() => new THREE.Color(LINK_RICH[id] ?? color), [id, color]);
+  const spark = useMemo(() => new THREE.Color("#8af6ff"), []);
+  const tint = useMemo(() => new THREE.Color(), []);
+  const restTint = useMemo(() => new THREE.Color(), []);
+  const beadNeon = useMemo(() => new THREE.Color(), []);
+  const beadHsl = useMemo(() => ({ h: 0, s: 0, l: 0 }), []);
+  const start = useMemo(() => {
+    const next = pathCurve(fromId, toId);
+    return {
+      core: new THREE.TubeGeometry(next, tubular, coreR, 6, false),
+      halo: new THREE.TubeGeometry(next, tubular, haloR, 6, false),
+    };
+  }, [fromId, toId, coreR, haloR, tubular]);
+  useEffect(() => onLinkPulse((hit) => { if (hit === id) burstAt.current = -2; }), [id]);
+  useEffect(() => () => {
+    core.current?.geometry.dispose();
+    halo.current?.geometry.dispose();
+  }, []);
   useFrame(({ clock }) => {
-    if (mat.current) mat.current.emissiveIntensity = 1.4 + Math.sin(clock.elapsedTime * 2) * 0.6;
+    const key = pathLayoutStamp(clock.elapsedTime);
+    if (key !== stamp.current && core.current && halo.current) {
+      stamp.current = key;
+      curve.current = pathCurve(fromId, toId);
+      core.current.geometry.dispose();
+      halo.current.geometry.dispose();
+      core.current.geometry = new THREE.TubeGeometry(curve.current, tubular, coreR, 6, false);
+      halo.current.geometry = new THREE.TubeGeometry(curve.current, tubular, haloR, 6, false);
+    }
+    if (burstAt.current === -2) burstAt.current = clock.elapsedTime;
+    const age = burstAt.current < 0 ? BURST + HOLD + RELEASE + 1 : clock.elapsedTime - burstAt.current;
+    const anim = age >= 0 && age < BURST;
+    const hold = age >= BURST && age < BURST + HOLD;
+    const release = age >= BURST + HOLD && age < BURST + HOLD + RELEASE ? 1 - (age - BURST - HOLD) / RELEASE : 0;
+    const glow = anim || hold || release > 0;
+    const flash = anim && age < FLASH ? 1 - age / FLASH : 0;
+    const jewel = anim && age >= FLASH ? 1 - (age - FLASH) / (BURST - FLASH) : 0;
+    const pulse = anim ? Math.sin(Math.min(1, age / BURST) * Math.PI) : hold ? 0.72 : release * 0.55;
+    const wave = 0.92 + Math.sin(clock.elapsedTime * 2.2) * 0.06;
+    const restGain = primary ? wave : 0.58 * wave;
+    const restOpacity = primary ? 1 : 0.52;
+    const restHalo = primary ? 0.46 : 0.2;
+    restTint.copy(idle).multiplyScalar(restGain);
+    if (mat.current) {
+      if (flash > 0) tint.copy(rich).lerp(spark, 0.22).multiplyScalar(1.18);
+      else if (jewel > 0) tint.copy(rich).multiplyScalar(1.16 + jewel * 0.12);
+      else if (hold) tint.copy(rich).multiplyScalar(1.22);
+      else if (release > 0) tint.copy(rich).multiplyScalar(1.22).lerp(restTint, 1 - release);
+      else tint.copy(restTint);
+      mat.current.color.copy(tint);
+      mat.current.opacity = glow ? 0.98 : restOpacity;
+    }
+    if (haloMat.current) {
+      if (glow) haloMat.current.color.copy(rich);
+      else haloMat.current.color.copy(idle);
+      if (anim) haloMat.current.opacity = 0.7 + pulse * 0.22;
+      else if (hold) haloMat.current.opacity = 0.78;
+      else if (release > 0) haloMat.current.opacity = restHalo + (0.78 - restHalo) * release;
+      else haloMat.current.opacity = restHalo;
+    }
+    const speed = 0.18 + pulse * 0.72;
+    const beadScale = 1 + pulse * 0.16;
+    const beadGain = 1 + pulse * 0.08;
+    const place = (mesh: THREE.Mesh | null, shift: number, show: boolean) => {
+      if (!mesh) return;
+      const t = (clock.elapsedTime * speed + id.length * 0.07 + shift) % 1;
+      mesh.position.copy(curve.current.getPointAt(t));
+      mesh.scale.setScalar(show ? beadScale : 0.001);
+      const beadMat = mesh.material as THREE.MeshBasicMaterial;
+      if (glow) {
+        rich.getHSL(beadHsl);
+        const warm = beadHsl.h < 0.16 || beadHsl.h > 0.96;
+        beadNeon.setHSL(beadHsl.h, 1, warm ? 0.46 : 0.5);
+        beadNeon.multiplyScalar(1.18 + flash * 0.08);
+        beadMat.color.copy(beadNeon);
+      } else beadMat.color.copy(idle);
+    };
+    place(bead.current, 0, anim || primary);
+    place(beadB.current, 0.34, anim);
+    place(beadC.current, 0.67, anim);
+    if (joinA.current) joinA.current.position.copy(curve.current.getPointAt(0));
+    if (joinB.current) joinB.current.position.copy(curve.current.getPointAt(1));
+    for (const join of [joinA.current, joinB.current]) {
+      if (!join) continue;
+      join.scale.setScalar(glow ? 1 : primary ? 1 : 0.55);
+      const joinMat = join.material as THREE.MeshBasicMaterial;
+      if (glow) joinMat.color.copy(rich).multiplyScalar(hold || release > 0 ? 1.12 : beadGain);
+      else joinMat.color.copy(idle).multiplyScalar(primary ? 1 : 0.55);
+    }
   });
   return (
-    <mesh geometry={geo}>
-      <meshStandardMaterial ref={mat} color={color} emissive={color} emissiveIntensity={1.6} toneMapped={false} />
-    </mesh>
+    <group>
+      <mesh ref={halo} geometry={start.halo} renderOrder={2}>
+        <meshBasicMaterial ref={haloMat} color={color} transparent opacity={primary ? 0.46 : 0.2} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped fog={false} />
+      </mesh>
+      <mesh ref={core} geometry={start.core} renderOrder={2}>
+        <meshBasicMaterial ref={mat} color={color} transparent opacity={primary ? 1 : 0.52} toneMapped={false} depthWrite={false} fog={false} />
+      </mesh>
+      <mesh ref={bead} renderOrder={2} scale={primary ? 1 : 0.001}>
+        <sphereGeometry args={[0.08, 12, 12]} />
+        <meshBasicMaterial color={color} toneMapped={false} />
+      </mesh>
+      <mesh ref={beadB} renderOrder={2} scale={0.001}>
+        <sphereGeometry args={[0.08, 12, 12]} />
+        <meshBasicMaterial color={color} toneMapped={false} />
+      </mesh>
+      <mesh ref={beadC} renderOrder={2} scale={0.001}>
+        <sphereGeometry args={[0.08, 12, 12]} />
+        <meshBasicMaterial color={color} toneMapped={false} />
+      </mesh>
+      <mesh ref={joinA} renderOrder={3}>
+        <sphereGeometry args={[0.038, 10, 10]} />
+        <meshBasicMaterial color={color} toneMapped={false} />
+      </mesh>
+      <mesh ref={joinB} renderOrder={3}>
+        <sphereGeometry args={[0.038, 10, 10]} />
+        <meshBasicMaterial color={color} toneMapped={false} />
+      </mesh>
+    </group>
   );
 }
 
@@ -764,24 +1023,31 @@ function Ocean({ cheap }: { cheap: boolean }) {
   );
 }
 
-function ShoreRipples({ at, radius, color }: { at: [number, number]; radius: number; color: string }) {
+function ShoreRipples({ id, radius, color }: { id: LayoutId; radius: number; color: string | string[] }) {
+  const group = useRef<THREE.Group>(null);
   const rings = useRef<(THREE.Mesh | null)[]>([]);
   const offset = useMemo(() => Math.random(), []);
+  const palette = Array.isArray(color) ? color : [color, color, color];
   useFrame(({ clock }) => {
+    const pose = getPose(id);
+    if (group.current) {
+      const y = GROUND_WAVE.has(id) ? brainSurfaceY(pose.x, pose.z) + 0.05 : 0.04;
+      group.current.position.set(pose.x, y, pose.z);
+    }
     rings.current.forEach((m, i) => {
       if (!m) return;
       const t = (clock.elapsedTime * 0.16 + offset + i / 3) % 1;
-      const s = 1 + t * 0.7;
+      const s = 1 + t * 0.58;
       m.scale.set(s, s, 1);
-      (m.material as THREE.MeshBasicMaterial).opacity = Math.sin(t * Math.PI) * 0.42 * (1 - t);
+      (m.material as THREE.MeshBasicMaterial).opacity = Math.sin(t * Math.PI) * (id === "lab" ? 1 : id === "station" ? 0.88 : 0.62) * (1 - t * 0.18);
     });
   });
   return (
-    <group position={[at[0], 0.02, at[1]]} rotation-x={-Math.PI / 2}>
+    <group ref={group} rotation-x={-Math.PI / 2}>
       {[0, 1, 2].map((i) => (
         <mesh key={i} ref={(m) => { rings.current[i] = m; }}>
-          <ringGeometry args={[radius * 1.06, radius * 1.1, 96]} />
-          <meshBasicMaterial color={color} transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+          <ringGeometry args={[radius * 1.05, radius * (id === "lab" ? 1.16 : 1.12), 96]} />
+          <meshBasicMaterial color={palette[i % palette.length]} transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped />
         </mesh>
       ))}
     </group>
@@ -793,7 +1059,7 @@ function Place({ id, label, active, children, at, hideLabel = false, visible = t
   return (
     <group
       visible={visible}
-      onClick={(e) => { e.stopPropagation(); if (!hideLabel && e.delta < 6) goToSection(id); }}
+      onClick={(e) => { e.stopPropagation(); if (!isArrange() && !hideLabel && e.delta < 6) goToSection(id); }}
       onPointerOver={(e) => { e.stopPropagation(); setHover(true); if (!hideLabel) document.body.style.cursor = "pointer"; }}
       onPointerOut={() => { setHover(false); document.body.style.cursor = ""; }}
     >
@@ -807,11 +1073,18 @@ function Place({ id, label, active, children, at, hideLabel = false, visible = t
   );
 }
 
-const ISLETS: { at: [number, number]; radius: number; rim: string }[] = [
-  { at: [-5.2, 1], radius: 2.1, rim: "#38bdf8" },
-  { at: [0, -4.5], radius: 2.6, rim: "#a78bfa" },
-  { at: [5.4, 0.4], radius: 2.3, rim: "#4ade80" },
-  { at: [1.2, 4.6], radius: 2.7, rim: "#f472b6" },
+const GROUND_WAVE = new Set<LayoutId>(["lighthouse", "observatory", "station", "calm", "core", "library", "lab", "note", "plate"]);
+
+const WAVES: { id: LayoutId; radius: number; rim: string | string[] }[] = [
+  { id: "lighthouse", radius: 2.1, rim: "#2f6dff" },
+  { id: "observatory", radius: 2.6, rim: "#6a32ff" },
+  { id: "station", radius: 2.3, rim: "#ff1f9a" },
+  { id: "calm", radius: 2.7, rim: "#8a4dff" },
+  { id: "core", radius: 2.2, rim: "#00d4ff" },
+  { id: "library", radius: 2.2, rim: "#4db7ff" },
+  { id: "lab", radius: 2.1, rim: ["#4ade80", "#3d6cff", "#b44dff"] },
+  { id: "note", radius: 0.72, rim: "#d4a0ff" },
+  { id: "plate", radius: 1.05, rim: "#3b1dff" },
 ];
 
 const LIFT = SECTIONS.find((s) => s.lift)?.lift;
@@ -853,10 +1126,123 @@ function SceneLights({ inside }: { inside: boolean }) {
     <>
       <ambientLight ref={ambient} intensity={0.35} />
       <hemisphereLight ref={hemi} args={["#8f7cff", "#0b0620", 0.55]} />
-      <directionalLight ref={sun} position={[-12, 18, 8]} intensity={0.9} color="#cdbbff" />
+      <directionalLight
+        ref={sun}
+        position={[-12, 18, 8]}
+        intensity={0.9}
+        color="#cdbbff"
+        castShadow
+        shadow-mapSize={[1024, 1024]}
+        shadow-bias={-0.0008}
+        shadow-camera-left={-18}
+        shadow-camera-right={18}
+        shadow-camera-top={18}
+        shadow-camera-bottom={-18}
+      />
       <pointLight ref={pink} position={[0, 6, 4]} intensity={18} distance={30} color="#ff9ad5" />
     </>
   );
+}
+
+/** Свет колец доходит до острова: цветные пятна на крышах и тени от зданий. */
+function SaturnGlow() {
+  const key = useRef<THREE.DirectionalLight>(null);
+  const cyan = useRef<THREE.SpotLight>(null);
+  const magenta = useRef<THREE.SpotLight>(null);
+  const indigo = useRef<THREE.SpotLight>(null);
+  const lime = useRef<THREE.SpotLight>(null);
+  const targets = useMemo(() => {
+    const make = (x: number, z: number) => {
+      const node = new THREE.Object3D();
+      node.position.set(x, 2.6, z);
+      return node;
+    };
+    return [make(-1.2, 1.2), make(6.4, 2.2), make(2.2, 6.4), make(8.2, 7.2)];
+  }, []);
+  useEffect(() => {
+    if (cyan.current) cyan.current.target = targets[0];
+    if (magenta.current) magenta.current.target = targets[1];
+    if (indigo.current) indigo.current.target = targets[2];
+    if (lime.current) lime.current.target = targets[3];
+  }, [targets]);
+  useFrame(({ clock }) => {
+    const pose = getPose("saturn");
+    const t = clock.elapsedTime * 0.18;
+    if (key.current) key.current.position.set(pose.x - 2, pose.y + 8, pose.z + 4);
+    const aim = (light: THREE.SpotLight | null, ox: number, oz: number) => {
+      if (!light) return;
+      light.position.set(pose.x + ox + Math.sin(t) * 0.6, 8.4, pose.z + 10 + oz);
+    };
+    aim(cyan.current, -4.5, 1.5);
+    aim(magenta.current, 3.2, 2.4);
+    aim(indigo.current, -1.2, 6.2);
+    aim(lime.current, 5.4, 7.4);
+  });
+  return (
+    <>
+      {targets.map((node, i) => <primitive key={i} object={node} />)}
+      <directionalLight
+        ref={key}
+        intensity={1.35}
+        color="#efe6ff"
+        castShadow
+        shadow-mapSize={[2048, 2048]}
+        shadow-bias={-0.0004}
+        shadow-camera-near={1}
+        shadow-camera-far={48}
+        shadow-camera-left={-16}
+        shadow-camera-right={16}
+        shadow-camera-top={16}
+        shadow-camera-bottom={-16}
+      />
+      <spotLight ref={cyan} intensity={28} distance={22} angle={0.42} penumbra={0.45} decay={1.2} color="#00e7ff" />
+      <spotLight ref={magenta} intensity={26} distance={22} angle={0.4} penumbra={0.5} decay={1.2} color="#ff1ad4" />
+      <spotLight ref={indigo} intensity={24} distance={22} angle={0.46} penumbra={0.5} decay={1.2} color="#4a28ff" />
+      <spotLight ref={lime} intensity={18} distance={20} angle={0.38} penumbra={0.55} decay={1.2} color="#b6ff00" />
+    </>
+  );
+}
+
+/** Полосы света колец, лежащие на земле острова. */
+function RingCaustics() {
+  const group = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    if (group.current) group.current.rotation.z = clock.elapsedTime * 0.04;
+  });
+  const bands = [
+    { r: 3.4, color: "#3b1dff", opacity: 0.16 },
+    { r: 5.1, color: "#00e7ff", opacity: 0.13 },
+    { r: 6.8, color: "#ff1ad4", opacity: 0.12 },
+    { r: 8.4, color: "#b6ff00", opacity: 0.08 },
+  ];
+  return (
+    <group ref={group} position={[1.4, BRAIN_TOP + 0.04, 3.2]} rotation-x={-Math.PI / 2}>
+      {bands.map((band) => (
+        <mesh key={band.r} renderOrder={1}>
+          <ringGeometry args={[band.r, band.r + 0.28, 80]} />
+          <meshBasicMaterial color={band.color} transparent opacity={band.opacity} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped fog={false} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function IslandShadows() {
+  const scene = useThree((s) => s.scene);
+  const tick = useRef(0);
+  useFrame(() => {
+    tick.current += 1;
+    if (tick.current % 45 !== 1) return;
+    scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material) return;
+      const material = mesh.material as THREE.Material;
+      if (material.transparent && (material.opacity ?? 1) < 0.95) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    });
+  });
+  return null;
 }
 
 const probeCorner = new THREE.Vector3();
@@ -900,6 +1286,7 @@ function DevProbe() {
 export default function World({ onSection, active, lift, onLift, inspect, inside, mood, onMood, focus, onFocus, onEnter, switches, onSwitch }: WorldProps) {
   const [deep, setDeep] = useState(false);
   const wasInside = useRef(inside);
+  useLayoutVersion();
   useEffect(() => {
     if (!inside) resetGlances();
     if (wasInside.current !== inside) playCue(inside ? "door.enter" : "door.exit", { mood: Math.max(0, mood) });
@@ -910,9 +1297,12 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
     <>
       {import.meta.env.DEV && <DevProbe />}
       <color attach="background" args={[ZENITH]} />
-      <fog attach="fog" args={[HORIZON, 16, 62]} />
+      <fog attach="fog" args={[HORIZON, 22, 78]} />
       <SkyDome />
       <SceneLights inside={inside} />
+      <SaturnGlow />
+      <RingCaustics />
+      <IslandShadows />
       <pointLight position={[-4, 3.5, -16]} intensity={30} distance={45} decay={1.6} color="#9fd8ff" />
       <pointLight position={[12, 2.5, -8]} intensity={30} distance={30} decay={1.6} color="#c4a5ff" />
 
@@ -920,48 +1310,76 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
       <SoftSparkles count={140} scale={[26, 5, 26]} position={[0, 2.5, 0]} size={2.4} speed={0.35} color="#d8c4ff" />
 
       <group>
-        <ScreenProbe id="saturn">
-          <Saturn position={[-13, 5, -26]} scale={5.5} />
-        </ScreenProbe>
-        <PurplePlanet position={[15, 4.2, -22]} scale={3} rotationSpeed={0.05} />
+        <Movable id="saturn">
+          <ScreenProbe id="saturn">
+            <Saturn position={[0, 0, 0]} scale={getPose("saturn").scale} tone="lilac" />
+          </ScreenProbe>
+        </Movable>
+        <Movable id="planet">
+          <PurplePlanet position={[0, 0, 0]} scale={getPose("planet").scale} rotationSpeed={0.05} />
+        </Movable>
       </group>
 
       <Ocean cheap={deep} />
       <SoftSparkles count={90} scale={[34, 0.25, 34]} position={[0, 0.08, 0]} size={1.6} speed={0.25} opacity={0.7} color="#bfe9ff" />
 
-      {ISLETS.map((it) => (
-        <group key={it.rim}>
-          <Islet position={it.at} radius={it.radius} rim={it.rim} />
-          <ShoreRipples at={it.at} radius={it.radius} color={it.rim} />
-        </group>
+      <BrainLandscape />
+      <SoftSparkles count={320} scale={[22, 3.8, 18]} position={[0, BRAIN_TOP + 0.85, 0]} size={4.2} speed={0.16} opacity={0.62} color="#e4d8ff" />
+      <SoftSparkles count={140} scale={[17, 2.6, 14]} position={[0, BRAIN_TOP + 0.4, 0]} size={6.2} speed={0.09} opacity={0.34} color="#8aecff" />
+      {WAVES.map((wave) => (
+        <ShoreRipples key={wave.id} id={wave.id} radius={wave.radius} color={wave.rim} />
       ))}
 
       <group>
-        <Path from={[-3.4, 0.04, 0.2]} to={[-1.6, 0.04, -3.2]} color="#7dd3fc" />
-        <Path from={[1.9, 0.04, -3.1]} to={[4.2, 0.04, -1.4]} color="#86efac" />
-        <Path from={[4.6, 0.04, 2.4]} to={[3.2, 0.04, 3.6]} color="#f9a8d4" />
-        <Path from={[-0.9, 0.04, 3.4]} to={[-3.9, 0.04, 2.4]} color="#c4b5fd" />
+        {LINKS.map((link) => (
+          <Path key={link.id} id={link.id} fromId={link.from} toId={link.to} color={link.color} primary={link.primary} />
+        ))}
       </group>
 
-      <Place id="about" label="Маяк · обо мне" active={active === "about"} at={[-5.2, 4.4, 1]}>
-        <ScreenProbe id="lighthouse">
-          <Lighthouse position={[-5.2, TOP + 1.25, 1]} />
-        </ScreenProbe>
-      </Place>
-      <Place id="projects" label="Обсерватория · проекты" active={active === "projects"} at={[0, 5.2, -4.5]}>
-        <Observatory position={[0, TOP + 1.1, -4.5]} />
-      </Place>
-      <Place id="now" label="Станция · в работе" active={active === "now"} at={[5.4, 3.2, 0.4]}>
-        <RegretRecyclingStation
-          position={[5.4, TOP + 0.6, 0.4]}
-          direction={lift}
-          onEscalatorChange={onLift}
-          renderRiders={(path) => LIFT && <NeonTicker path={path} items={LIFT[path.direction].items} />}
-        />
-      </Place>
-      <Place id="contact" label="Остров спокойствия · связь" active={active === "contact"} at={[1.2, 3, 4.6]} hideLabel={inside}>
+      <MiniWorld />
+
+      <Movable id="lighthouse">
+        <Place id="about" label="Маяк · обо мне" active={active === "about"} at={[0, 4.12, 0]}>
+          <ScreenProbe id="lighthouse">
+            <Lighthouse position={[0, 1.25, 0]} />
+          </ScreenProbe>
+        </Place>
+      </Movable>
+      <Movable id="observatory">
+        <Place id="projects" label="Обсерватория · проекты" active={active === "projects"} at={[0, 4.92, 0]}>
+          <Observatory position={[0, 1.1, 0]} />
+        </Place>
+      </Movable>
+      <Movable id="station">
+        <Place id="now" label="Станция · в работе" active={active === "now"} at={[0, 2.92, 0]}>
+          <RegretRecyclingStation
+            position={[0, 0.6, 0]}
+            direction={lift}
+            onEscalatorChange={onLift}
+            renderRiders={(path) => LIFT && <NeonTicker path={path} items={LIFT[path.direction].items} />}
+          />
+        </Place>
+      </Movable>
+      <Movable id="core">
+        <Place id="core" label="Ядро данных · связи" active={active === "core"} at={[0, 3.12, 0]}>
+          <DataCore position={[0, 0.58, 0]} />
+        </Place>
+      </Movable>
+      <Movable id="library">
+        <Place id="library" label="Библиотека навыков · разум" active={active === "library"} at={[0, 3.32, 0]}>
+          <SkillsLibrary position={[0, 0.85, 0]} />
+        </Place>
+      </Movable>
+      <Movable id="lab">
+        <Place id="lab" label="Лаборатория · опыт" active={active === "lab"} at={[0, 3.12, 0]}>
+          <PrototypingLab position={[0, 0.75, 0]} />
+        </Place>
+      </Movable>
+
+      <Movable id="calm">
+      <Place id="contact" label="Остров спокойствия · связь" active={active === "contact"} at={[0, 2.72, 0]} hideLabel={inside}>
         <CalmPowerStation
-          position={[1.2, TOP + 0.75, 4.6]}
+          position={[0, 0.75, 0]}
           mood={mood}
           buttonColors={MOOD_COLORS}
           buttonLabels={MOOD_NAMES}
@@ -1001,13 +1419,14 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
           }
         />
       </Place>
+      </Movable>
 
       <HouseListener />
       <CameraRig onSection={onSection} inspect={inspect} inside={inside} focus={focus} onFocusExit={() => onFocus(false)} onDeep={setDeep} />
 
       <EffectComposer multisampling={0}>
         <SMAA />
-        <Bloom mipmapBlur intensity={1.15} luminanceThreshold={0.55} luminanceSmoothing={0.25} radius={0.75} />
+        <Bloom mipmapBlur intensity={0.85} luminanceThreshold={0.68} luminanceSmoothing={0.2} radius={0.48} />
         <Vignette offset={0.22} darkness={0.78} />
       </EffectComposer>
     </>

@@ -7,6 +7,8 @@ export interface Spot {
   x: number;
   y: number;
   side: "l" | "r";
+  /** Label and dot size relative to the default star. */
+  scale?: number;
 }
 
 const DRAG_START = 5;
@@ -46,6 +48,7 @@ interface Props {
   /** Keys of `screenRects` the loops keep clear of. */
   avoid?: string[];
   store: string;
+  onExhibit?: (id: string) => void;
 }
 
 const BEAD_GAP = 11;
@@ -69,7 +72,7 @@ const inflate = (r: ScreenRect, m: number, dx = 0, dy = 0): ScreenRect =>
  * Floating, draggable project stars joined by a live chain.
  * Positions are written straight to the DOM every frame, React only renders the markup.
  */
-export function Constellation({ items: all, spots, chains, loops = [], avoid = [], store }: Props) {
+export function Constellation({ items: all, spots, chains, loops = [], avoid = [], store, onExhibit }: Props) {
   const items = all.slice(0, spots.length);
   const uid = store.replace(/\W/g, "-");
   const rootRef = useRef<HTMLDivElement>(null);
@@ -419,6 +422,7 @@ export function Constellation({ items: all, spots, chains, loops = [], avoid = [
             "--c": item.color ?? "#e8b9ff",
             "--c2": item.tint ?? item.color ?? "#ffd9a8",
             "--d": i,
+            "--star-scale": spot.scale ?? 1,
           } as CSSProperties;
           const pinned = !!bodies.current[i]?.pin;
           return (
@@ -434,6 +438,7 @@ export function Constellation({ items: all, spots, chains, loops = [], avoid = [
                 onPointerEnter={() => setHot(i, true)}
                 onPointerLeave={() => setHot(i, false)}
                 onClickCapture={(e) => { if (suppressClick.current) { e.preventDefault(); e.stopPropagation(); } }}
+                onClick={() => { if (!suppressClick.current && item.exhibit && onExhibit) onExhibit(item.exhibit); }}
               >
                 <span className="star-grip" onDoubleClick={() => unpin(i)} aria-hidden>
                   {item.accent && (
@@ -449,7 +454,16 @@ export function Constellation({ items: all, spots, chains, loops = [], avoid = [
                   <i className="star-dot" />
                 </span>
                 <div className="star-label">
-                  {item.href ? (
+                  {item.exhibit && onExhibit ? (
+                    <button
+                      type="button"
+                      className="star-title"
+                      draggable={false}
+                      onClick={(e) => { e.stopPropagation(); if (!suppressClick.current) onExhibit(item.exhibit!); }}
+                    >
+                      <span className="star-name gloss">{item.title}</span>
+                    </button>
+                  ) : item.href ? (
                     <a className="star-title" href={item.href} target="_blank" rel="noreferrer" draggable={false}>
                       <span className="star-name gloss">{item.title}</span>
                       <span className="panel-go" aria-hidden>↗</span>

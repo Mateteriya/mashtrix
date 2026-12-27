@@ -84,9 +84,10 @@ interface Props {
   onLift: (d: EscalatorDirection) => void;
   onInspect: () => void;
   onEnter: () => void;
+  onExhibit?: (id: string) => void;
 }
 
-export function Scene({ section: s, index, seen, away, lift, onLift, onInspect, onEnter }: Props) {
+export function Scene({ section: s, index, seen, away, lift, onLift, onInspect, onEnter, onExhibit }: Props) {
   const liftSide = s.lift?.[lift];
   const stars = liftSide?.items ?? s.stars;
   const isRoute = !liftSide && s.starsLayout === "route";
@@ -161,6 +162,7 @@ export function Scene({ section: s, index, seen, away, lift, onLift, onInspect, 
           loops={ghost >= 0 ? [[chained - 1, ghost, 0]] : undefined}
           avoid={ROUTE_AVOID}
           store={`mashter.stars.v3.${s.id}${liftSide ? `-${lift}` : ""}`}
+          onExhibit={onExhibit}
         />
       )}
 

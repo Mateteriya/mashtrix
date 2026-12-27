@@ -43,6 +43,16 @@ export function moodRoot(mood: number): number {
   return (MOOD_SCORES[mood] ?? MOOD_SCORES[0]).root;
 }
 
+/** Mood the island is playing, or the one already chosen for the next bar. */
+export function currentMood(): number {
+  const mood = playing >= 0 ? playing : wanted;
+  return mood >= 0 ? mood : 0;
+}
+
+export function moodMinor(mood: number): boolean {
+  return (MOOD_SCORES[mood] ?? MOOD_SCORES[0]).minor;
+}
+
 function voice(ctx: AudioContext, out: AudioNode, hz: number, t: number, dur: number, type: OscillatorType, peak: number, attack: number, release: number, detune = 0) {
   const o = ctx.createOscillator();
   const g = ctx.createGain();

@@ -3,6 +3,7 @@ import { Canvas } from "@react-three/fiber";
 import { PerformanceMonitor, Scroll, ScrollControls, useProgress } from "@react-three/drei";
 import World, { goToSection } from "./World";
 import { IS_OPEN, SECTIONS } from "./sections";
+import { getPose, getSelected, isArrange, layoutText, LAYOUT_LABEL, patchPose, resetLayout, setArrange, useLayoutVersion } from "./layout";
 import type { EscalatorDirection } from "./buildings/RegretRecyclingStation";
 import { ControlsBar } from "./Controls";
 import { MOODS } from "./Interior";
@@ -15,8 +16,11 @@ import { startMusic } from "./audio/music";
 const NAV: Record<string, string> = {
   intro: "начало",
   about: "обо мне",
+  core: "связи",
   projects: "проекты",
+  library: "полки",
   now: "в работе",
+  lab: "пробы",
   contact: "связь",
 };
 
@@ -30,15 +34,16 @@ interface PanelsProps {
   inspect: boolean;
   onInspect: () => void;
   onEnter: () => void;
+  onExhibit?: (id: string) => void;
 }
 
-function Panels({ index, seen, lift, onLift, inspect, onInspect, onEnter }: PanelsProps) {
+function Panels({ index, seen, lift, onLift, inspect, onInspect, onEnter, onExhibit }: PanelsProps) {
   return (
     <>
       {SECTIONS.map((s, i) => (
         <section key={s.id} className="hero-wrap" style={{ top: `${i * 100}vh` }}>
           {i === 0 ? (
-            <Hero section={s} away={inspect} />
+            <Hero section={s} away={inspect} onExhibit={onExhibit} />
           ) : (
             <Scene
               section={s}
@@ -49,6 +54,7 @@ function Panels({ index, seen, lift, onLift, inspect, onInspect, onEnter }: Pane
               onLift={onLift}
               onInspect={onInspect}
               onEnter={onEnter}
+              onExhibit={onExhibit}
             />
           )}
         </section>
@@ -69,6 +75,9 @@ function Loader() {
 
 export default function App() {
   const [index, setIndex] = useState(0);
+  useLayoutVersion();
+  const arranging = isArrange();
+  const selected = getSelected();
   const [seen, setSeen] = useState(0);
   const [lift, setLift] = useState<EscalatorDirection>("up");
   const [inspect, setInspect] = useState(false);
@@ -97,20 +106,53 @@ export default function App() {
     if (!inside) setFocus(false);
   }, [inside]);
   useEffect(() => {
-    if (!inspect && !inside) return;
+    if (!arranging) return;
+    const onWheel = (e: WheelEvent) => {
+      const id = getSelected();
+      if (!id) return;
+      e.preventDefault();
+      const pose = getPose(id);
+      const max = id === "saturn" || id === "planet" ? 9 : 2.4;
+      const min = id === "saturn" || id === "planet" ? 1.2 : 0.45;
+      patchPose(id, { scale: Math.min(max, Math.max(min, pose.scale * (e.deltaY > 0 ? 0.94 : 1.06))) });
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const id = getSelected();
+      if (!id) return;
+      const step = e.shiftKey ? 0.08 : 0.28;
+      const pose = getPose(id);
+      if (e.key === "ArrowLeft") patchPose(id, { x: pose.x - step });
+      else if (e.key === "ArrowRight") patchPose(id, { x: pose.x + step });
+      else if (e.key === "ArrowUp") patchPose(id, { z: pose.z - step });
+      else if (e.key === "ArrowDown") patchPose(id, { z: pose.z + step });
+      else if (e.key === "q" || e.key === "Q" || e.key === "й" || e.key === "Й") patchPose(id, { yaw: pose.yaw - 0.08 });
+      else if (e.key === "e" || e.key === "E" || e.key === "у" || e.key === "У") patchPose(id, { yaw: pose.yaw + 0.08 });
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [arranging]);
+  useEffect(() => {
+    if (!inspect && !inside && !arranging) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      if (arranging) return setArrange(false);
       if (focus) return setFocus(false);
       setInspect(false);
       setInside(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [inspect, inside, focus]);
+  }, [inspect, inside, focus, arranging]);
   const moodName = mood >= 0 ? MOODS[mood].name : "выключен";
   return (
     <>
-      <Canvas dpr={dpr} camera={{ position: [0, 11, 20], fov: 42, near: 0.1, far: 200 }} gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}>
+      <Canvas shadows dpr={dpr} camera={{ position: [0, 11, 20], fov: 42, near: 0.1, far: 200 }} gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}>
         <PerformanceMonitor
           ms={1500}
           iterations={6}
@@ -163,6 +205,21 @@ export default function App() {
         <SoundButton />
         </div>
       </header>
+      {!IS_OPEN && index === 0 && !inspect && !inside && (
+        <button type="button" className={`arrange-toggle${arranging ? " is-on" : ""}`} onClick={() => setArrange(!arranging)}>
+          {arranging ? "Готово" : "Расстановка"}
+        </button>
+      )}
+      {arranging && (
+        <div className="arrange-bar">
+          <span>
+            <b>{selected ? LAYOUT_LABEL[selected] : "Расстановка"}</b>
+            <small>Тяните объект. Колесо — размер. Shift или Q/E — поворот. Стрелки — точный сдвиг. Названия звёзд тоже двигаются.</small>
+          </span>
+          <button type="button" onClick={() => resetLayout()}>Сбросить</button>
+          <button type="button" onClick={() => navigator.clipboard?.writeText(layoutText())}>Скопировать</button>
+        </div>
+      )}
       {inspect && (
         <ControlsBar mode="inspect" title="Свободный облёт" note="Кнопки на зданиях нажимаются по-настоящему" action="Вернуть описание" onAction={() => setInspect(false)} />
       )}

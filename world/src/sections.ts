@@ -21,6 +21,8 @@ export interface IndexItem {
   title: string;
   note: string;
   href?: string;
+  /** Opens the in-world project visit instead of leaving the island. */
+  exhibit?: string;
   color?: string;
   tint?: string;
   /** Marks a star that opens or closes a chain. */
@@ -71,7 +73,7 @@ const PAINT: Record<string, [string, string]> = {
   "Мечтастер": ["#ff9ec7", "#ffd28a"],
   "Cosmos of Hopes": ["#7cc4ff", "#c8a6ff"],
   "Cosmos of Hopes к 2027": ["#7cc4ff", "#c8a6ff"],
-  "Путь Огненной Лошади": ["#ff7a2f", "#ff3f6c"],
+  SpySelf: ["#ff7a2f", "#ff3f6c"],
   "Мини-игры": ["#c77dff", "#ff7af0"],
   "Музыкальный редактор": ["#2ff3d0", "#b4ff6a"],
   DREAMROOM: ["#ffb3f0", "#9d7bff"],
@@ -81,13 +83,33 @@ const PAINT: Record<string, [string, string]> = {
   "ADSelfService Plus": ["#9fd8ff", "#5d8bff"],
 };
 
+const EXHIBIT: Record<string, string> = {
+  "Up&Down": "updown",
+  "Mult-terra": "multterra",
+  ProText: "protext",
+  wantom: "wantom",
+  "Мечтастер": "wantom",
+  "Cosmos of Hopes": "cosmos",
+  "Cosmos of Hopes к 2027": "cosmos",
+  SpySelf: "horse",
+  "Мини-игры": "minigames",
+  "Музыкальный редактор": "studio",
+  "Этот остров": "island",
+  "Эти 3D-здания": "island",
+  DREAMROOM: "dreamroom",
+};
+
 const paint = (items: IndexItem[]): IndexItem[] =>
-  items.map((it) => (PAINT[it.title] ? { ...it, color: PAINT[it.title][0], tint: PAINT[it.title][1] } : it));
+  items.map((it) => ({
+    ...it,
+    exhibit: it.exhibit ?? EXHIBIT[it.title],
+    ...(PAINT[it.title] ? { color: PAINT[it.title][0], tint: PAINT[it.title][1] } : {}),
+  }));
 
 const RESUME: Link = { label: "Резюме", href: URLS.resume };
 
 const UP_COMMON: LiftItem[] = [
-  { title: "Путь Огненной Лошади", note: "калькулятор бацзы с истинным солнечным временем, амулет и 3D-монета" },
+  { title: "SpySelf", note: "квест на год: шпион за собой, Бацзы или свой путь" },
   { title: "Cosmos of Hopes к 2027", note: "даты, часовые пояса, права доступа", href: URLS.cosmos },
   { title: "Up&Down", note: "онлайн-стол и вход через Google", href: URLS.updown },
   { title: "wantom", note: "публичная витрина Мечтастера" },
@@ -128,8 +150,8 @@ const INTRO_INDEX = paint([
   { title: "Mult-terra", note: "редактор мультфильмов", href: URLS.mult },
   { title: "wantom", note: "списки желаний и оригинальный Мечтастер" },
   { title: "Cosmos of Hopes", note: "шары желаний к Новому году и удалённый Новый год", href: URLS.cosmos },
-  { title: "Путь Огненной Лошади", note: "калькулятор бацзы и квест на год" },
-  { title: "Мини-игры", note: "несколько начатых, базово работают" },
+  { title: "SpySelf", note: "квест на год: шпион за собой, Бацзы или свой путь" },
+  { title: "Мини-игры", note: "короткая сборка дома" },
   { title: "Музыкальный редактор", note: "удобный инструмент для персональной озвучки проектов" },
 ]);
 
@@ -139,7 +161,7 @@ const PROJECT_STARS = paint([
   { title: "ProText", note: "офлайн-редактор, где у каждой строки своя история", href: URLS.protext },
   { title: "wantom", note: "списки желаний и оригинальный Мечтастер" },
   { title: "Cosmos of Hopes", note: "шары желаний к Новому году и удалённый Новый год", href: URLS.cosmos },
-  { title: "Путь Огненной Лошади", note: "калькулятор бацзы и квест на год" },
+  { title: "SpySelf", note: "квест на год: шпион за собой, Бацзы или свой путь" },
 ]);
 
 const ABOUT = IS_OPEN
@@ -176,8 +198,8 @@ export const SECTIONS: Section[] = [
     index: INTRO_INDEX,
     foot: "Остров собран из моих 3D-объектов — прокрутка вниз проведёт по каждому.",
     side: "center",
-    camera: [0, 10.6, 24.5],
-    target: [0, 0.2, 0],
+    camera: [16.5, 7.4, 18.5],
+    target: [-0.4, -0.2, -1.2],
   },
   {
     id: "about",
@@ -188,14 +210,23 @@ export const SECTIONS: Section[] = [
     starsLayout: "route",
     links: IS_OPEN ? [RESUME, { label: "GitHub", href: URLS.github }] : [{ label: "GitHub", href: URLS.github }],
     side: "right",
-    camera: [-12.5, 5.2, 9],
-    target: [-5.2, 2.8, 1],
+    camera: [-12.5, 7.4, 9],
+    target: [-5.2, 5.0, 1],
+  },
+  {
+    id: "core",
+    kicker: "Ядро данных · связи",
+    title: "Связи",
+    text: ["Здание с карты квеста на год. Отсюда видны дороги между районами мозга."],
+    side: "left",
+    camera: [-15.6, 7.6, -7.2],
+    target: [-9.2, 4.1, -2.4],
   },
   {
     id: "projects",
     kicker: "Обсерватория · проекты",
     title: "Вселенная проектов",
-    text: [],
+    text: ["Отсюда видны проекты, у каждого свой свет."],
     stars: PROJECT_STARS,
     links: [
       { label: "Код Up&Down", href: URLS.updownCode },
@@ -203,18 +234,36 @@ export const SECTIONS: Section[] = [
       { label: "Все репозитории", href: URLS.github },
     ],
     side: "left",
-    camera: [3.1, 2.4, 3.3],
-    target: [0, 2.1, -4.5],
+    camera: [3.4, 4.7, 3.6],
+    target: [0, 4.3, -4.5],
+  },
+  {
+    id: "library",
+    kicker: "Библиотека навыков · разум",
+    title: "Полки",
+    text: ["Дом навыков с той же карты. Камера подходит к зданию и его полкам."],
+    side: "left",
+    camera: [14.4, 6.5, -1.2],
+    target: [9.4, 4.5, -3.2],
   },
   {
     id: "now",
     kicker: "Станция · эскалатор задач",
     title: "Что строится",
-    text: [],
+    text: ["У станции светится нота."],
     lift: LIFT,
     side: "left",
-    camera: [2.6, 2.5, 4.0],
-    target: [5.2, 1, 0.3],
+    camera: [2.8, 4.8, 4.2],
+    target: [5.2, 3.2, 0.3],
+  },
+  {
+    id: "lab",
+    kicker: "Лаборатория · опыт",
+    title: "Пробы",
+    text: ["Тёмная пластина лежит у ядра данных, на ней можно рисовать."],
+    side: "right",
+    camera: [-3.6, 6.2, 7.4],
+    target: [-7.3, 3.2, 4.7],
   },
   {
     id: "contact",
@@ -230,7 +279,7 @@ export const SECTIONS: Section[] = [
     ],
     door: true,
     side: "left",
-    camera: [7.5, 5.4, 12.5],
-    target: [1.2, 0.9, 4.6],
+    camera: [7.5, 7.6, 12.8],
+    target: [1.2, 3.1, 4.6],
   },
 ];
