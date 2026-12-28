@@ -4,6 +4,7 @@ import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Html, Line, RoundedBox, Text } from "@react-three/drei";
 import { URLS } from "./sections";
 import { playCue } from "./audio/cues";
+import { getPose } from "./layout";
 import monoton from "@fontsource/monoton/files/monoton-latin-400-normal.woff?url";
 import pacifico from "@fontsource/pacifico/files/pacifico-latin-400-normal.woff?url";
 import orbitron from "@fontsource/orbitron/files/orbitron-latin-700-normal.woff?url";
@@ -300,7 +301,7 @@ function NeonSign({ text, font, size, color, position, rotationY, href, hint, mo
       )}
       {extra && <group position-z={lift}>{extra(bounds, hue, level)}</group>}
       {hover && href && (
-        <Html position={[0, -padH / 2 - 0.028, lift]} center distanceFactor={0.8} zIndexRange={[30, 20]} style={{ pointerEvents: "none" }}>
+        <Html position={[0, -padH / 2 - 0.028, lift]} center distanceFactor={0.8 * getPose("calm").scale} zIndexRange={[30, 20]} style={{ pointerEvents: "none" }}>
           <div className="sign-hint" style={{ "--sign": color } as React.CSSProperties}>
             {hint ?? text}
             <span className="sign-hint__go">↗</span>
@@ -491,8 +492,16 @@ function RoomLights({ mood, on }: { mood: Mood | null; on: boolean }) {
     key.current?.color.lerp(goalKey, k);
     fill.current?.color.lerp(goalFill, k);
     const lit = on && mood !== null;
-    if (key.current) key.current.intensity += ((lit ? 1.7 : 0) - key.current.intensity) * k;
-    if (fill.current) fill.current.intensity += ((lit ? 1.1 : on ? 0.12 : 0) - fill.current.intensity) * k;
+    const s = getPose("calm").scale;
+    const g = s * s;
+    if (key.current) {
+      key.current.distance = 2.4 * s;
+      key.current.intensity += ((lit ? 1.7 * g : 0) - key.current.intensity) * k;
+    }
+    if (fill.current) {
+      fill.current.distance = 1.6 * s;
+      fill.current.intensity += (((lit ? 1.1 : on ? 0.12 : 0) * g) - fill.current.intensity) * k;
+    }
   });
   return (
     <>
@@ -787,14 +796,16 @@ export function RoomSchema({ mood, neon, strip }: { mood: number; neon: boolean;
   );
 }
 
+const NO_BATCH = { noBatch: true };
+
 export function CalmInterior({ mood, lit, onEnter, neon = true, strip = true }: CalmInteriorProps) {
   const m = mood >= 0 ? MOODS[mood] ?? MOODS[0] : null;
   const party = !!m?.party;
   const L = Math.PI / 2;
   const R = -Math.PI / 2;
   return (
-    <group>
-      <RoomLights mood={m} on={lit} />
+    <group userData={NO_BATCH}>
+      {lit && <RoomLights mood={m} on={lit} />}
       <FrontWall />
       <object3D ref={(o) => { ANCHORS.room = o; }} />
       <object3D ref={(o) => { ANCHORS.panel = o; }} position={PANEL_POS} />

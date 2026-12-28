@@ -5,6 +5,8 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import PulsingStar from './PulsingStar';
 
+const cameraLocal = new THREE.Vector3();
+
 interface DataCoreProps {
   position: [number, number, number];
   active?: boolean;
@@ -101,8 +103,9 @@ export default function DataCore({
 
     // Показывать индикаторы только на стене, которая обращена к камере
     if (indicatorsRef.current && groupRef.current) {
-      const cameraLocalZ = state.camera.position.z - position[2];
-      const cameraLocalX = state.camera.position.x - position[0];
+      groupRef.current.worldToLocal(cameraLocal.copy(state.camera.position));
+      const cameraLocalZ = cameraLocal.z;
+      const cameraLocalX = cameraLocal.x;
       indicatorsRef.current.children.forEach((indicator, index) => {
         if (index < 20) {
           // Фронтальная/задняя стена: 0-9 задняя (-Z), 10-19 передняя (+Z)

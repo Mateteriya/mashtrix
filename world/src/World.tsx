@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Html, MeshReflectorMaterial, Stars, useScroll } from "@react-three/drei";
 import { Bloom, EffectComposer, SMAA, Vignette } from "@react-three/postprocessing";
+import type { BloomEffect } from "postprocessing";
 import Lighthouse from "./buildings/Lighthouse";
 import Observatory from "./buildings/Observatory";
 import RegretRecyclingStation, { type EscalatorDirection, type EscalatorPath } from "./buildings/RegretRecyclingStation";
@@ -27,6 +28,9 @@ import { playCue } from "./audio/cues";
 import { setMusicMood } from "./audio/music";
 import { screenRects } from "./screenRects";
 import { VIEW, resetView } from "./ViewHandle";
+import { forceWake, nextStep, useShownLayers, WAKE } from "./wake";
+import { activateWake, setBakeFrame, WakeDriver, WakeGuide } from "./wakeLight";
+import { HOUSE_HOME_X, HOUSE_HOME_Z, inVista, scenePose, setVista } from "./vista";
 
 const houseLocal = new THREE.Vector3();
 const houseInv = new THREE.Matrix4();
@@ -89,6 +93,14 @@ function shiftedCamera(sectionId: string, point: Vec3): Vec3 {
     calm: [1.2, 4.6],
   }[id];
   if (!home) return point;
+  if (id === "calm") {
+    // The contact view keeps facing the door however the house is turned.
+    const dx = point[0] - home[0];
+    const dz = point[2] - home[1];
+    const c = Math.cos(pose.yaw);
+    const s = Math.sin(pose.yaw);
+    return [pose.x + dx * c + dz * s, point[1], pose.z - dx * s + dz * c];
+  }
   return [point[0] + pose.x - home[0], point[1], point[2] + pose.z - home[1]];
 }
 
@@ -99,6 +111,33 @@ const PANEL_VIEW = new THREE.Vector3(0, 0.06, 0.68);
 const ROOM_MIN = new THREE.Vector3(1.2 - 0.64, 0, 4.6 - 0.3);
 const ROOM_MAX = new THREE.Vector3(1.2 + 0.64, 0, 4.6 + 0.64);
 type Stage = "out" | "approach" | "in" | "leave";
+
+/** The room coordinates above were authored with the house at this spot, unturned and unscaled. */
+const HOUSE_HOME = new THREE.Vector3(HOUSE_HOME_X, BRAIN_TOP, HOUSE_HOME_Z);
+const houseMatrix = new THREE.Matrix4();
+const houseInverse = new THREE.Matrix4();
+const houseTurn = new THREE.Quaternion();
+const houseAt = new THREE.Vector3();
+const houseSize = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+
+function syncHouse() {
+  const p = getPose("calm");
+  houseAt.set(p.x, BRAIN_TOP, p.z);
+  houseTurn.setFromAxisAngle(UP, p.yaw);
+  houseSize.setScalar(p.scale);
+  houseMatrix.compose(houseAt, houseTurn, houseSize);
+  houseInverse.copy(houseMatrix).invert();
+  return p;
+}
+
+function fromHouse(v: THREE.Vector3, out: THREE.Vector3) {
+  return out.subVectors(v, HOUSE_HOME).applyMatrix4(houseMatrix);
+}
+
+function toHouse(v: THREE.Vector3, out: THREE.Vector3) {
+  return out.copy(v).applyMatrix4(houseInverse).add(HOUSE_HOME);
+}
 
 interface RigProps {
   onDeep: (deep: boolean) => void;
@@ -117,6 +156,7 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
   const wasFocus = useRef(false);
   const anchorPos = useMemo(() => new THREE.Vector3(), []);
   const stage = useRef<Stage>("out");
+  const deepNow = useRef(false);
   const lookDir = useMemo(() => new THREE.Vector3(), []);
   const lookQuat = useMemo(() => new THREE.Quaternion(), []);
   const focusRel = useMemo(() => new THREE.Vector3(), []);
@@ -412,11 +452,19 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
     o.pitch += (o.goalPitch - o.pitch) * ko;
     o.zoom += (o.goalZoom - o.zoom) * ko;
     if (inside && (stage.current === "out" || stage.current === "leave")) stage.current = "approach";
-    if (!inside && (stage.current === "approach" || stage.current === "in")) {
-      if (stage.current === "in") onDeep(false);
-      stage.current = "leave";
-    }
+    if (!inside && (stage.current === "approach" || stage.current === "in")) stage.current = "leave";
     const st = stage.current;
+    if (st !== "out" || deepNow.current) {
+      // The view through the windows is swapped only while the camera is past the doorway.
+      syncHouse();
+      const local = toHouse(camera.position, offset);
+      const past = Math.abs(local.x - HOUSE_HOME.x) < 0.9 && local.z - HOUSE_HOME.z < 0.85 && local.z - HOUSE_HOME.z > -0.9;
+      const want = st === "in" ? deepNow.current || past : st === "leave" && deepNow.current && past;
+      if (want !== deepNow.current) {
+        deepNow.current = want;
+        onDeep(want);
+      }
+    }
     let kk = k;
 
     if (st === "out") {
@@ -431,6 +479,7 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
         goalPos.y += Math.sin(time * 0.23) * 0.08 + pointer.y * 0.2;
       }
     } else if (st === "in") {
+      const house = syncHouse();
       if (glancing.current) {
         camera.position.copy(basePos);
         camera.quaternion.copy(baseQuat);
@@ -443,7 +492,8 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
           focusRel.subVectors(camera.position, anchorPos);
           focusLookRel.subVectors(look.current, anchorPos);
         }
-        focusRel.lerp(PANEL_VIEW, 1 - Math.exp(-dt * 4));
+        goalPos.copy(PANEL_VIEW).applyAxisAngle(UP, house.yaw).multiplyScalar(house.scale);
+        focusRel.lerp(goalPos, 1 - Math.exp(-dt * 4));
         focusLookRel.multiplyScalar(Math.exp(-dt * 6));
         camera.position.copy(anchorPos).add(focusRel);
         look.current.copy(anchorPos).add(focusLookRel);
@@ -453,25 +503,27 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
         if (wasFocus.current) {
           wasFocus.current = false;
           lookDir.subVectors(look.current, camera.position).normalize();
-          w.yaw = w.goalYaw = Math.atan2(-lookDir.x, -lookDir.z);
+          w.yaw = w.goalYaw = Math.atan2(-lookDir.x, -lookDir.z) - house.yaw;
           w.pitch = w.goalPitch = Math.asin(THREE.MathUtils.clamp(lookDir.y, -1, 1));
+          toHouse(camera.position, goalPos);
           w.goalPos.set(
-            THREE.MathUtils.clamp(camera.position.x, ROOM_MIN.x, ROOM_MAX.x),
+            THREE.MathUtils.clamp(goalPos.x, ROOM_MIN.x, ROOM_MAX.x),
             ROOM_EYE.y,
-            THREE.MathUtils.clamp(camera.position.z + 0.12, ROOM_MIN.z, ROOM_MAX.z),
+            THREE.MathUtils.clamp(goalPos.z + 0.12, ROOM_MIN.z, ROOM_MAX.z),
           );
         }
-        goalPos.copy(w.goalPos);
+        fromHouse(w.goalPos, goalPos);
         const cp = Math.cos(w.pitch);
-        lookDir.set(-Math.sin(w.yaw) * cp, Math.sin(w.pitch), -Math.cos(w.yaw) * cp);
+        const yaw = w.yaw + house.yaw;
+        lookDir.set(-Math.sin(yaw) * cp, Math.sin(w.pitch), -Math.cos(yaw) * cp);
         camera.position.lerp(goalPos, 1 - Math.exp(-dt * 7));
-        lookQuat.setFromEuler(lookEuler.set(w.pitch, w.yaw, 0, "YXZ"));
+        lookQuat.setFromEuler(lookEuler.set(w.pitch, yaw, 0, "YXZ"));
         camera.quaternion.slerp(lookQuat, 1 - Math.exp(-dt * 22));
         look.current.copy(camera.position).add(lookDir);
       }
       const rd = ride.current;
       rd.weight += ((focus ? 0 : 1) - rd.weight) * (1 - Math.exp(-dt * 4));
-      rd.applied = swayAt(time) * rd.weight;
+      rd.applied = swayAt(time) * rd.weight * house.scale;
       camera.position.y += rd.applied;
       basePos.copy(camera.position);
       baseQuat.copy(camera.quaternion);
@@ -497,14 +549,12 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
     } else {
       ride.current.applied = 0;
       ride.current.weight = 0;
-      const calm = getPose("calm");
-      const doorShift = new THREE.Vector3(calm.x - 1.2, 0, calm.z - 4.6);
-      goalPos.copy(DOOR_FRONT).add(doorShift);
-      goalLook.copy(ROOM_CENTER).add(doorShift);
+      const house = syncHouse();
+      fromHouse(DOOR_FRONT, goalPos);
+      fromHouse(ROOM_CENTER, goalLook);
       kk = 1 - Math.exp(-dt * 2.6);
-      if (camera.position.distanceTo(goalPos) < 0.3) {
+      if (camera.position.distanceTo(goalPos) < 0.3 * house.scale) {
         stage.current = st === "approach" ? "in" : "out";
-        if (st === "approach") onDeep(true);
       }
     }
     const uv = userView.current;
@@ -538,7 +588,7 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
       }
     }
     const cam = camera as THREE.PerspectiveCamera;
-    const near = st === "out" ? 0.1 : 0.02;
+    const near = st === "out" ? 0.1 : 0.02 * Math.min(1, getPose("calm").scale);
     if (cam.near !== near) {
       cam.near = near;
       cam.updateProjectionMatrix();
@@ -620,7 +670,7 @@ function pathLayoutStamp(time: number) {
   if (pathLayoutWatch.at === time) return pathLayoutWatch.key;
   let key = "";
   for (const id of PATH_IDS) {
-    const pose = getPose(id);
+    const pose = scenePose(id);
     key += `${pose.x.toFixed(2)}:${pose.z.toFixed(2)}|`;
   }
   if (key !== pathLayoutWatch.key) syncPads();
@@ -640,8 +690,8 @@ function islandPoint(x: number, z: number, towardX: number, towardZ: number) {
 }
 
 function rimPoint(fromId: LayoutId, toId: LayoutId) {
-  const from = getPose(fromId);
-  const to = getPose(toId);
+  const from = scenePose(fromId);
+  const to = scenePose(toId);
   const dx = to.x - from.x;
   const dz = to.z - from.z;
   const len = Math.hypot(dx, dz) || 1;
@@ -666,7 +716,7 @@ function pathCurve(fromId: LayoutId, toId: LayoutId) {
     let hit: { id: LayoutId; t: number; dist: number; x: number; z: number } | null = null;
     for (const id of PATH_IDS) {
       if (id === fromId || id === toId) continue;
-      const spot = getPose(id);
+      const spot = scenePose(id);
       const gap = segmentGap(cursor.x, cursor.z, end.x, end.z, spot.x, spot.z);
       const radius = (LINK_RIM[id] ?? 1.1) + 0.22;
       if (gap.t > 0.08 && gap.t < 0.92 && gap.dist < radius && (!hit || gap.dist < hit.dist)) {
@@ -674,7 +724,7 @@ function pathCurve(fromId: LayoutId, toId: LayoutId) {
       }
     }
     if (!hit) break;
-    const spot = getPose(hit.id);
+    const spot = scenePose(hit.id);
     let nx = -(end.z - cursor.z);
     let nz = end.x - cursor.x;
     const nlen = Math.hypot(nx, nz) || 1;
@@ -702,6 +752,7 @@ const HOLD = 4;
 const RELEASE = 1.1;
 
 function Path({ id, fromId, toId, color = "#a78bfa", primary = false }: { id: string; fromId: LayoutId; toId: LayoutId; color?: string; primary?: boolean }) {
+  const group = useRef<THREE.Group>(null);
   const coreR = primary ? CORE_R : MESH_CORE_R;
   const haloR = primary ? HALO_R : MESH_HALO_R;
   const tubular = primary ? 48 : 32;
@@ -737,6 +788,9 @@ function Path({ id, fromId, toId, color = "#a78bfa", primary = false }: { id: st
     halo.current?.geometry.dispose();
   }, []);
   useFrame(({ clock }) => {
+    const awake = WAKE.links;
+    if (group.current) group.current.visible = primary || awake > 0.02;
+    if (!primary && awake <= 0.02) return;
     const key = pathLayoutStamp(clock.elapsedTime);
     if (key !== stamp.current && core.current && halo.current) {
       stamp.current = key;
@@ -756,9 +810,9 @@ function Path({ id, fromId, toId, color = "#a78bfa", primary = false }: { id: st
     const jewel = anim && age >= FLASH ? 1 - (age - FLASH) / (BURST - FLASH) : 0;
     const pulse = anim ? Math.sin(Math.min(1, age / BURST) * Math.PI) : hold ? 0.72 : release * 0.55;
     const wave = 0.92 + Math.sin(clock.elapsedTime * 2.2) * 0.06;
-    const restGain = primary ? wave : 0.58 * wave;
-    const restOpacity = primary ? 1 : 0.52;
-    const restHalo = primary ? 0.46 : 0.2;
+    const restGain = (primary ? wave : 0.58 * wave) * (0.45 + 0.3 * awake + 0.25 * WAKE.glow);
+    const restOpacity = (primary ? 1 : 0.52) * (primary ? 0.28 + 0.72 * awake : awake);
+    const restHalo = (primary ? 0.46 : 0.2) * awake;
     restTint.copy(idle).multiplyScalar(restGain);
     if (mat.current) {
       if (flash > 0) tint.copy(rich).lerp(spark, 0.22).multiplyScalar(1.18);
@@ -784,7 +838,9 @@ function Path({ id, fromId, toId, color = "#a78bfa", primary = false }: { id: st
       if (!mesh) return;
       const t = (clock.elapsedTime * speed + id.length * 0.07 + shift) % 1;
       mesh.position.copy(curve.current.getPointAt(t));
-      mesh.scale.setScalar(show ? beadScale : 0.001);
+      mesh.visible = show;
+      if (!show) return;
+      mesh.scale.setScalar(beadScale * (glow ? 1 : 0.55 + 0.45 * awake));
       const beadMat = mesh.material as THREE.MeshBasicMaterial;
       if (glow) {
         rich.getHSL(beadHsl);
@@ -792,7 +848,7 @@ function Path({ id, fromId, toId, color = "#a78bfa", primary = false }: { id: st
         beadNeon.setHSL(beadHsl.h, 1, warm ? 0.46 : 0.5);
         beadNeon.multiplyScalar(1.18 + flash * 0.08);
         beadMat.color.copy(beadNeon);
-      } else beadMat.color.copy(idle);
+      } else beadMat.color.copy(idle).multiplyScalar(0.4 + 0.6 * awake);
     };
     place(bead.current, 0, anim || primary);
     place(beadB.current, 0.34, anim);
@@ -804,11 +860,11 @@ function Path({ id, fromId, toId, color = "#a78bfa", primary = false }: { id: st
       join.scale.setScalar(glow ? 1 : primary ? 1 : 0.55);
       const joinMat = join.material as THREE.MeshBasicMaterial;
       if (glow) joinMat.color.copy(rich).multiplyScalar(hold || release > 0 ? 1.12 : beadGain);
-      else joinMat.color.copy(idle).multiplyScalar(primary ? 1 : 0.55);
+      else joinMat.color.copy(idle).multiplyScalar((primary ? 1 : 0.55) * (0.3 + 0.7 * awake));
     }
   });
   return (
-    <group>
+    <group ref={group}>
       <mesh ref={halo} geometry={start.halo} renderOrder={2}>
         <meshBasicMaterial ref={haloMat} color={color} transparent opacity={primary ? 0.46 : 0.2} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped fog={false} />
       </mesh>
@@ -874,6 +930,10 @@ function SkyDome() {
       }),
     [],
   );
+  const horizon = useMemo(() => new THREE.Color(HORIZON), []);
+  useFrame(() => {
+    (material.uniforms.horizon.value as THREE.Color).copy(horizon).multiplyScalar(0.35 + 0.65 * WAKE.light);
+  });
   return (
     <mesh material={material} renderOrder={-10}>
       <sphereGeometry args={[150, 48, 24]} />
@@ -1017,7 +1077,10 @@ function useWaterMaps() {
 function Ocean({ cheap }: { cheap: boolean }) {
   const { normalMap, heightMap } = useWaterMaps();
   const normalScale = useMemo(() => new THREE.Vector2(0.28, 0.28), []);
+  const plain = useRef<THREE.MeshStandardMaterial>(null);
+  const water = useMemo(() => new THREE.Color("#1b1146"), []);
   useFrame((_, dt) => {
+    plain.current?.color.copy(water).multiplyScalar(0.25 + 0.75 * WAKE.light);
     normalMap.offset.x += dt * 0.012;
     normalMap.offset.y += dt * 0.007;
     heightMap.offset.x -= dt * 0.009;
@@ -1025,11 +1088,13 @@ function Ocean({ cheap }: { cheap: boolean }) {
   });
   return (
     <>
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]} visible={cheap}>
+      {cheap ? (
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]} scale={inVista() ? 1 / Math.min(1, getPose("calm").scale) : 1}>
         <planeGeometry args={[220, 220]} />
-        <meshStandardMaterial color="#1b1146" metalness={0.6} roughness={0.3} normalMap={normalMap} normalScale={normalScale} />
+        <meshStandardMaterial ref={plain} color="#1b1146" metalness={0.6} roughness={0.3} normalMap={normalMap} normalScale={normalScale} />
       </mesh>
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]} visible={!cheap}>
+      ) : (
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]}>
         <planeGeometry args={[220, 220]} />
         <MeshReflectorMaterial
           blur={[300, 90]}
@@ -1050,6 +1115,7 @@ function Ocean({ cheap }: { cheap: boolean }) {
           distortion={0.35}
         />
       </mesh>
+      )}
     </>
   );
 }
@@ -1060,7 +1126,9 @@ function ShoreRipples({ id, radius, color }: { id: LayoutId; radius: number; col
   const offset = useMemo(() => Math.random(), []);
   const palette = Array.isArray(color) ? color : [color, color, color];
   useFrame(({ clock }) => {
-    const pose = getPose(id);
+    const pose = scenePose(id);
+    if (group.current) group.current.visible = WAKE.links > 0.02;
+    if (WAKE.links <= 0.02) return;
     if (group.current) {
       const y = GROUND_WAVE.has(id) ? BRAIN_TOP + 0.05 : 0.04;
       group.current.position.set(pose.x, y, pose.z);
@@ -1070,7 +1138,7 @@ function ShoreRipples({ id, radius, color }: { id: LayoutId; radius: number; col
       const t = (clock.elapsedTime * 0.16 + offset + i / 3) % 1;
       const s = 1 + t * 0.58;
       m.scale.set(s, s, 1);
-      (m.material as THREE.MeshBasicMaterial).opacity = Math.sin(t * Math.PI) * (id === "lab" ? 1 : id === "station" ? 0.88 : 0.62) * (1 - t * 0.18);
+      (m.material as THREE.MeshBasicMaterial).opacity = Math.sin(t * Math.PI) * (id === "lab" ? 1 : id === "station" ? 0.88 : 0.62) * (1 - t * 0.18) * WAKE.links * (0.6 + 0.4 * WAKE.glow);
     });
   });
   return (
@@ -1090,7 +1158,13 @@ function Place({ id, label, active, children, at, hideLabel = false, visible = t
   return (
     <group
       visible={visible}
-      onClick={(e) => { e.stopPropagation(); if (!isArrange() && !hideLabel && e.delta < 6) goToSection(id); }}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (isArrange() || hideLabel || e.delta >= 6) return;
+        const home = SECTION_HOME[id];
+        if (home && nextStep()?.id === home && activateWake(home)) return;
+        goToSection(id);
+      }}
       onPointerOver={(e) => { e.stopPropagation(); setHover(true); if (!hideLabel) document.body.style.cursor = "pointer"; }}
       onPointerOut={() => { setHover(false); document.body.style.cursor = ""; }}
     >
@@ -1143,15 +1217,17 @@ function SceneLights({ inside }: { inside: boolean }) {
   const hemi = useRef<THREE.HemisphereLight>(null);
   const sun = useRef<THREE.DirectionalLight>(null);
   const pink = useRef<THREE.PointLight>(null);
+  const room = useRef(0);
   useFrame((_, dt) => {
-    const k = 1 - Math.exp(-dt * 2.5);
-    const ease = (l: THREE.Light | null, out: number, inn: number) => {
-      if (l) l.intensity += ((inside ? inn : out) - l.intensity) * k;
+    room.current += ((inside ? 1 : 0) - room.current) * (1 - Math.exp(-dt * 2.5));
+    const ease = (l: THREE.Light | null, out: number, inn: number, wake = WAKE.light) => {
+      if (l) l.intensity = THREE.MathUtils.lerp(out * wake, inn, room.current);
     };
-    ease(ambient.current, 0.35, 0.05);
-    ease(hemi.current, 0.55, 0.1);
+    ease(ambient.current, 0.35, 0.05, 0.3 + 0.7 * WAKE.light);
+    ease(hemi.current, 0.55, 0.1, 0.25 + 0.75 * WAKE.light);
     ease(sun.current, 0.9, 0.45);
-    ease(pink.current, 18, 4);
+    ease(pink.current, 18, 4, WAKE.links);
+    if (sun.current) sun.current.shadow.intensity = WAKE.color;
   });
   return (
     <>
@@ -1170,7 +1246,7 @@ function SceneLights({ inside }: { inside: boolean }) {
         shadow-camera-top={18}
         shadow-camera-bottom={-18}
       />
-      <pointLight ref={pink} position={[0, 6, 4]} intensity={18} distance={30} color="#ff9ad5" />
+      <pointLight ref={pink} position={[0, 6, 4]} intensity={0} distance={30} color="#ff9ad5" />
     </>
   );
 }
@@ -1178,74 +1254,51 @@ function SceneLights({ inside }: { inside: boolean }) {
 /** Свет колец доходит до острова: цветные пятна на крышах и тени от зданий. */
 function SaturnGlow() {
   const key = useRef<THREE.DirectionalLight>(null);
-  const cyan = useRef<THREE.SpotLight>(null);
-  const magenta = useRef<THREE.SpotLight>(null);
-  const indigo = useRef<THREE.SpotLight>(null);
-  const lime = useRef<THREE.SpotLight>(null);
-  const targets = useMemo(() => {
-    const make = (x: number, z: number) => {
-      const node = new THREE.Object3D();
-      node.position.set(x, 2.6, z);
-      return node;
-    };
-    return [make(-1.2, 1.2), make(6.4, 2.2), make(2.2, 6.4), make(8.2, 7.2)];
-  }, []);
-  useEffect(() => {
-    if (cyan.current) cyan.current.target = targets[0];
-    if (magenta.current) magenta.current.target = targets[1];
-    if (indigo.current) indigo.current.target = targets[2];
-    if (lime.current) lime.current.target = targets[3];
-  }, [targets]);
-  useFrame(({ clock }) => {
-    const pose = getPose("saturn");
-    const t = clock.elapsedTime * 0.18;
-    if (key.current) key.current.position.set(pose.x - 2, pose.y + 8, pose.z + 4);
-    const aim = (light: THREE.SpotLight | null, ox: number, oz: number) => {
-      if (!light) return;
-      light.position.set(pose.x + ox + Math.sin(t) * 0.6, 8.4, pose.z + 10 + oz);
-    };
-    aim(cyan.current, -4.5, 1.5);
-    aim(magenta.current, 3.2, 2.4);
-    aim(indigo.current, -1.2, 6.2);
-    aim(lime.current, 5.4, 7.4);
+  useFrame(() => {
+    const pose = scenePose("saturn");
+    if (!key.current) return;
+    key.current.position.set(pose.x - 2, pose.y + 8, pose.z + 4);
+    key.current.intensity = 1.35 * (0.2 + 0.8 * WAKE.light);
+    key.current.shadow.intensity = WAKE.color;
   });
   return (
-    <>
-      {targets.map((node, i) => <primitive key={i} object={node} />)}
-      <directionalLight
-        ref={key}
-        intensity={1.35}
-        color="#efe6ff"
-        castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-bias={-0.0004}
-        shadow-camera-near={1}
-        shadow-camera-far={48}
-        shadow-camera-left={-16}
-        shadow-camera-right={16}
-        shadow-camera-top={16}
-        shadow-camera-bottom={-16}
-      />
-      <spotLight ref={cyan} intensity={28} distance={22} angle={0.42} penumbra={0.45} decay={1.2} color="#00e7ff" />
-      <spotLight ref={magenta} intensity={26} distance={22} angle={0.4} penumbra={0.5} decay={1.2} color="#ff1ad4" />
-      <spotLight ref={indigo} intensity={24} distance={22} angle={0.46} penumbra={0.5} decay={1.2} color="#4a28ff" />
-      <spotLight ref={lime} intensity={18} distance={20} angle={0.38} penumbra={0.55} decay={1.2} color="#b6ff00" />
-    </>
+    <directionalLight
+      ref={key}
+      intensity={0}
+      color="#efe6ff"
+      castShadow
+      shadow-mapSize={[2048, 2048]}
+      shadow-bias={-0.0004}
+      shadow-camera-near={1}
+      shadow-camera-far={48}
+      shadow-camera-left={-16}
+      shadow-camera-right={16}
+      shadow-camera-top={16}
+      shadow-camera-bottom={-16}
+    />
   );
 }
 
 /** Полосы света колец, лежащие на земле острова. */
+const bands = [
+  { r: 3.4, color: "#3b1dff", opacity: 0.16 },
+  { r: 5.1, color: "#00e7ff", opacity: 0.13 },
+  { r: 6.8, color: "#ff1ad4", opacity: 0.12 },
+  { r: 8.4, color: "#b6ff00", opacity: 0.08 },
+];
+
 function RingCaustics() {
   const group = useRef<THREE.Group>(null);
   useFrame(({ clock }) => {
-    if (group.current) group.current.rotation.z = clock.elapsedTime * 0.04;
+    const g = group.current;
+    if (!g) return;
+    g.visible = WAKE.color > 0.02;
+    if (!g.visible) return;
+    g.rotation.z = clock.elapsedTime * 0.04;
+    g.children.forEach((child, i) => {
+      ((child as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = bands[i].opacity * WAKE.color;
+    });
   });
-  const bands = [
-    { r: 3.4, color: "#3b1dff", opacity: 0.16 },
-    { r: 5.1, color: "#00e7ff", opacity: 0.13 },
-    { r: 6.8, color: "#ff1ad4", opacity: 0.12 },
-    { r: 8.4, color: "#b6ff00", opacity: 0.08 },
-  ];
   return (
     <group ref={group} position={[1.4, BRAIN_TOP + 0.04, 3.2]} rotation-x={-Math.PI / 2}>
       {bands.map((band) => (
@@ -1258,15 +1311,33 @@ function RingCaustics() {
   );
 }
 
-function IslandShadows() {
+/** Shadows are baked: the shadow maps are redrawn only when the island itself changes. */
+function IslandShadows({ on, inside }: { on: boolean; inside: boolean }) {
   const scene = useThree((s) => s.scene);
+  const gl = useThree((s) => s.gl);
   const tick = useRef(0);
+  const layoutTick = useLayoutVersion();
+  const pending = useRef(3);
+  useEffect(() => {
+    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.needsUpdate = true;
+    return () => { gl.shadowMap.autoUpdate = true; };
+  }, [gl]);
+  useEffect(() => {
+    pending.current = 4;
+    tick.current = 0;
+  }, [on, inside, layoutTick]);
   useFrame(() => {
+    if (!on) return;
+    if (inside) gl.shadowMap.needsUpdate = true;
+    if (pending.current <= 0) return;
     tick.current += 1;
-    if (tick.current % 45 !== 1) return;
+    if (tick.current % 20 !== 1) return;
+    pending.current -= 1;
+    gl.shadowMap.needsUpdate = true;
     scene.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
-      if (!mesh.isMesh || !mesh.material) return;
+      if (!mesh.isMesh || !mesh.material || mesh.userData.batch) return;
       const material = mesh.material as THREE.Material;
       if (material.transparent && (material.opacity ?? 1) < 0.95) return;
       mesh.castShadow = true;
@@ -1282,13 +1353,16 @@ const probeCorner = new THREE.Vector3();
 function ScreenProbe({ id, children }: { id: string; children: ReactNode }) {
   const ref = useRef<THREE.Group>(null);
   const box = useMemo(() => new THREE.Box3(), []);
+  const anchorAt = useMemo(() => new THREE.Vector3(), []);
   const age = useRef(0);
   useEffect(() => () => { screenRects.delete(id); }, [id]);
   useFrame(({ camera, size }) => {
     const g = ref.current;
     if (!g) return;
     // Models may load late, so the box is refreshed now and then rather than once.
-    if (age.current-- <= 0 || box.isEmpty()) {
+    g.getWorldPosition(probeCorner);
+    if (age.current-- <= 0 || box.isEmpty() || probeCorner.distanceToSquared(anchorAt) > 0.01) {
+      anchorAt.copy(probeCorner);
       box.setFromObject(g);
       age.current = 120;
     }
@@ -1306,6 +1380,42 @@ function ScreenProbe({ id, children }: { id: string; children: ReactNode }) {
   return <group ref={ref}>{children}</group>;
 }
 
+const vistaMatrix = new THREE.Matrix4();
+const vistaShift = new THREE.Matrix4().makeTranslation(-HOUSE_HOME.x, -HOUSE_HOME.y, -HOUSE_HOME.z);
+const identity = new THREE.Matrix4();
+
+/** Holds the island around the house. Inside the house it is laid out in the house's own frame. */
+function Vista({ on, children }: { on: boolean; children: ReactNode }) {
+  const group = useRef<THREE.Group>(null);
+  const scene = useThree((s) => s.scene);
+  const layoutTick = useLayoutVersion();
+  useLayoutEffect(() => {
+    const g = group.current;
+    if (!g) return;
+    const house = syncHouse();
+    if (on) vistaMatrix.multiplyMatrices(houseMatrix, vistaShift);
+    else vistaMatrix.identity();
+    vistaMatrix.decompose(g.position, g.quaternion, g.scale);
+    g.updateMatrixWorld(true);
+    setBakeFrame(on ? vistaMatrix : identity);
+    const fog = scene.fog as THREE.Fog | null;
+    if (fog) {
+      const s = on ? house.scale : 1;
+      fog.near = 22 * s;
+      fog.far = 78 * s;
+    }
+    g.traverse((o) => {
+      const light = o as THREE.DirectionalLight;
+      if (light.isDirectionalLight && light.target.parent !== g) {
+        g.add(light.target);
+        light.target.position.set(0, 0, 0);
+      }
+    });
+  }, [on, layoutTick, scene]);
+  useEffect(() => () => setBakeFrame(identity), []);
+  return <group ref={group}>{children}</group>;
+}
+
 function DevProbe() {
   const state = useThree();
   useEffect(() => {
@@ -1314,8 +1424,25 @@ function DevProbe() {
   return null;
 }
 
+function FillLights() {
+  const a = useRef<THREE.PointLight>(null);
+  const b = useRef<THREE.PointLight>(null);
+  useFrame(() => {
+    if (a.current) a.current.intensity = 30 * WAKE.light;
+    if (b.current) b.current.intensity = 30 * WAKE.light;
+  });
+  return (
+    <>
+      <pointLight ref={a} position={[-4, 3.5, -16]} intensity={0} distance={45} decay={1.6} color="#9fd8ff" />
+      <pointLight ref={b} position={[12, 2.5, -8]} intensity={0} distance={30} decay={1.6} color="#c4a5ff" />
+    </>
+  );
+}
+
 export default function World({ onSection, active, lift, onLift, inspect, inside, mood, onMood, focus, onFocus, onEnter, switches, onSwitch }: WorldProps) {
   const [deep, setDeep] = useState(false);
+  setVista(deep);
+  useEffect(() => () => setVista(false), []);
   const wasInside = useRef(inside);
   useLayoutVersion();
   useEffect(() => {
@@ -1324,39 +1451,51 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
     wasInside.current = inside;
   }, [inside]);
   useEffect(() => setMusicMood(mood), [mood]);
+  const arranging = isArrange();
+  useEffect(() => {
+    forceWake(arranging || inside);
+  }, [arranging, inside]);
+  const layers = useShownLayers();
+  const on = (i: number) => (layers & (1 << i)) !== 0;
+  const bloom = useRef<BloomEffect>(null);
+  useFrame(() => {
+    if (bloom.current) bloom.current.intensity = 0.85 * WAKE.glow;
+  });
   return (
     <>
       {import.meta.env.DEV && <DevProbe />}
+      <WakeDriver />
       <color attach="background" args={[ZENITH]} />
       <fog attach="fog" args={[HORIZON, 22, 78]} />
       <SkyDome />
+      <IslandShadows on={on(3)} inside={inside} />
+      <Stars radius={90} depth={40} count={5000} factor={4} saturation={0.6} fade speed={0.6} />
+
+      <Vista on={deep}>
       <SceneLights inside={inside} />
       <SaturnGlow />
       <RingCaustics />
-      <IslandShadows />
-      <pointLight position={[-4, 3.5, -16]} intensity={30} distance={45} decay={1.6} color="#9fd8ff" />
-      <pointLight position={[12, 2.5, -8]} intensity={30} distance={30} decay={1.6} color="#c4a5ff" />
-
-      <Stars radius={90} depth={40} count={5000} factor={4} saturation={0.6} fade speed={0.6} />
+      <FillLights />
       <SoftSparkles count={140} scale={[26, 5, 26]} position={[0, 2.5, 0]} size={2.4} speed={0.35} color="#d8c4ff" />
 
       <group>
         <Movable id="saturn">
           <ScreenProbe id="saturn">
-            <Saturn position={[0, 0, 0]} scale={getPose("saturn").scale} tone="lilac" />
+            <Saturn position={[0, 0, 0]} scale={scenePose("saturn").scale} tone="lilac" />
           </ScreenProbe>
         </Movable>
         <Movable id="planet">
-          <PurplePlanet position={[0, 0, 0]} scale={getPose("planet").scale} rotationSpeed={0.05} />
+          <PurplePlanet position={[0, 0, 0]} scale={scenePose("planet").scale} rotationSpeed={0.05} />
         </Movable>
       </group>
 
-      <Ocean cheap={deep} />
-      <SoftSparkles count={90} scale={[34, 0.25, 34]} position={[0, 0.08, 0]} size={1.6} speed={0.25} opacity={0.7} color="#bfe9ff" />
+      <Ocean cheap={deep || !on(2)} />
+      {on(1) && <SoftSparkles count={90} scale={[34, 0.25, 34]} position={[0, 0.08, 0]} size={1.6} speed={0.25} opacity={0.7} color="#bfe9ff" />}
 
-      <BrainLandscape />
-      <SoftSparkles count={320} scale={[22, 3.8, 18]} position={[0, BRAIN_TOP + 0.85, 0]} size={4.2} speed={0.16} opacity={0.62} color="#e4d8ff" />
-      <SoftSparkles count={140} scale={[17, 2.6, 14]} position={[0, BRAIN_TOP + 0.4, 0]} size={6.2} speed={0.09} opacity={0.34} color="#8aecff" />
+      <BrainLandscape rich={on(2)} vista={deep} />
+      {on(0) && <SoftSparkles count={320} scale={[22, 3.8, 18]} position={[0, BRAIN_TOP + 0.85, 0]} size={4.2} speed={0.16} opacity={0.62} color="#e4d8ff" />}
+      {on(1) && <SoftSparkles count={140} scale={[17, 2.6, 14]} position={[0, BRAIN_TOP + 0.4, 0]} size={6.2} speed={0.09} opacity={0.34} color="#8aecff" />}
+      <WakeGuide />
       {WAVES.map((wave) => (
         <ShoreRipples key={wave.id} id={wave.id} radius={wave.radius} color={wave.rim} />
       ))}
@@ -1408,6 +1547,7 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
           <PrototypingLab position={[0, 0.75, 0]} />
         </Place>
       </Movable>
+      </Vista>
 
       <Movable id="calm">
       <Place id="contact" label="Остров спокойствия · связь" active={active === "contact"} at={[0, 2.72, 0]} hideLabel={inside}>
@@ -1459,7 +1599,7 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
 
       <EffectComposer multisampling={0}>
         <SMAA />
-        <Bloom mipmapBlur intensity={0.85} luminanceThreshold={0.68} luminanceSmoothing={0.2} radius={0.48} />
+        {on(2) ? <Bloom ref={bloom} mipmapBlur intensity={0.85} luminanceThreshold={0.68} luminanceSmoothing={0.2} radius={0.48} /> : <></>}
         <Vignette offset={0.22} darkness={0.78} />
       </EffectComposer>
     </>

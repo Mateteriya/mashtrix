@@ -1,6 +1,7 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import { useOverlay } from "./Overlay";
 import { screenRects } from "./screenRects";
+import { isResting } from "./wake";
 
 const DEPTH = [8, 7, 6, 5, 4, 3, 2, 1];
 
@@ -386,7 +387,7 @@ export function MatrixTitle({ text, ready }: { text: string; ready: boolean }) {
 
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
-      if (!visible || !draw || now - last < 33) return;
+      if (!visible || !draw || now - last < (isResting(now) ? 66 : 33)) return;
       last = now;
       const t = (now - start) / 1000;
       draw(t);

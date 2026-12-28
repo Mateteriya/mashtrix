@@ -1,18 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
-import { getLayout, GROUND_IDS, useLayoutVersion } from "./layout";
+import { GROUND_IDS, useLayoutVersion } from "./layout";
+import { HOUSE_HOME_X, HOUSE_HOME_Z, inVista, sceneLayout, setVista } from "./vista";
+import { WAKE } from "./wake";
 
 /** Высота площадок, на которых стоят здания. */
 export const BRAIN_TOP = 2.42;
 /** Насколько ландшафт выше прежних плоских островков. */
 export const LAND_LIFT = BRAIN_TOP - 0.28;
 
-const RX = 12.2;
-const RZ = 9.6;
+export const RX = 12.2;
+export const RZ = 9.6;
 
 const padsNow = (): [number, number][] => {
-  const layout = getLayout();
+  const layout = sceneLayout();
   return [...GROUND_IDS].map((id) => [layout[id].x, layout[id].z]);
 };
 const padKey = (pads: [number, number][]) => pads.map(([x, z]) => `${x.toFixed(2)}:${z.toFixed(2)}`).join("|");
@@ -49,7 +51,7 @@ export function brainRadius(x: number, z: number) {
   return d;
 }
 
-function gyri(x: number, z: number) {
+export function gyri(x: number, z: number) {
   const wx = x + Math.sin(z * 0.38) * 1.15;
   const wz = z + Math.sin(x * 0.34) * 1.05;
   const a = Math.sin(wx * 0.78 + Math.sin(wz * 0.5) * 1.8);
@@ -71,7 +73,7 @@ function biomeColor(x: number, z: number, target: THREE.Color) {
   return target;
 }
 
-function makeDust() {
+export function makeDust(clearHouse = false) {
   const positions: number[] = [];
   const colors: number[] = [];
   const color = new THREE.Color();
@@ -79,6 +81,7 @@ function makeDust() {
     const x = (Math.random() - 0.5) * RX * 2.2;
     const z = (Math.random() - 0.5) * RZ * 2.3;
     if (brainRadius(x, z) > 1.04) continue;
+    if (clearHouse && Math.hypot(x - HOUSE_HOME_X, z - HOUSE_HOME_Z) < 3.2) continue;
     const y = brainSurfaceY(x, z) + 0.12 + Math.random() * 2.1;
     positions.push(x, y, z);
     const glow = Math.random();
@@ -108,7 +111,7 @@ export function brainSurfaceY(x: number, z: number) {
   return y;
 }
 
-function makeLandscape() {
+export function makeLandscape() {
   const nx = 168;
   const nz = 136;
   const x0 = -RX * 1.18;
@@ -151,7 +154,7 @@ function makeLandscape() {
   return geo;
 }
 
-function foldShell(geo: THREE.BufferGeometry, tight = 1) {
+export function foldShell(geo: THREE.BufferGeometry, tight = 1) {
   const p = geo.attributes.position;
   const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
@@ -193,35 +196,68 @@ function makeRimCurve() {
   return new THREE.CatmullRomCurve3(raw.getSpacedPoints(240), true, "centripetal");
 }
 
-function makeRim() {
+export function makeRim() {
   return new THREE.TubeGeometry(makeRimCurve(), 280, 0.026, 6, true);
 }
 
-function makeRimGlow() {
+export function makeRimGlow() {
   return new THREE.TubeGeometry(makeRimCurve(), 220, 0.07, 6, true);
 }
 
-export function BrainLandscape() {
+export function BrainLandscape({ rich = true, vista = false }: { rich?: boolean; vista?: boolean }) {
   const group = useRef<THREE.Group>(null);
   const glow = useRef<THREE.MeshPhysicalMaterial>(null);
   const tick = useLayoutVersion();
   const [pads, setPads] = useState(padsAt);
+  useLayoutEffect(() => {
+    setVista(vista);
+    setPads(syncPads());
+  }, [vista]);
   useEffect(() => {
     const id = window.setTimeout(() => setPads(syncPads()), 120);
     return () => clearTimeout(id);
   }, [tick]);
-  const landscape = useMemo(() => makeLandscape(), [pads]);
-  const shownLand = useRef(landscape);
-  useEffect(() => {
-    if (shownLand.current !== landscape) shownLand.current.dispose();
-    shownLand.current = landscape;
-  }, [landscape]);
+  const lands = useMemo(() => new Map<string, THREE.BufferGeometry>(), []);
+  const landscape = useMemo(() => {
+    const key = syncPads();
+    const slot = inVista() ? "vista" : "island";
+    const hit = lands.get(`${slot}|${key}`);
+    if (hit) return hit;
+    for (const [k, g] of lands) {
+      if (k.startsWith(`${slot}|`)) {
+        g.dispose();
+        lands.delete(k);
+      }
+    }
+    const next = makeLandscape();
+    lands.set(`${slot}|${key}`, next);
+    return next;
+  }, [pads, lands]);
+  useEffect(() => () => {
+    lands.forEach((g) => g.dispose());
+  }, [lands]);
   const dust = useMemo(() => makeDust(), []);
+  const vistaDust = useMemo(() => makeDust(true), []);
+  const dustDot = useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 32;
+    const ctx = c.getContext("2d")!;
+    const g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+    g.addColorStop(0, "rgba(255,255,255,1)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 32, 32);
+    return new THREE.CanvasTexture(c);
+  }, []);
   const cortex = useMemo(() => foldShell(new THREE.SphereGeometry(1, 84, 60)), []);
   const cerebellum = useMemo(() => foldShell(new THREE.SphereGeometry(1, 48, 32), 1.7), []);
   const rim = useMemo(() => makeRim(), []);
   const rimGlow = useMemo(() => makeRimGlow(), []);
   const dustMat = useRef<THREE.PointsMaterial>(null);
+  const rimMat = useRef<THREE.MeshBasicMaterial>(null);
+  const rimGlowMat = useRef<THREE.MeshBasicMaterial>(null);
+  const plain = useRef<THREE.MeshBasicMaterial>(null);
+  const lamp = useRef<THREE.PointLight>(null);
 
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
@@ -230,11 +266,20 @@ export function BrainLandscape() {
       group.current.scale.setScalar(pulse);
     }
     if (glow.current) glow.current.emissiveIntensity = 0.16 + Math.sin(t * 0.7) * 0.05;
-    if (dustMat.current) dustMat.current.opacity = 0.72 + Math.sin(t * 0.55) * 0.12;
+    if (dustMat.current) dustMat.current.opacity = (0.72 + Math.sin(t * 0.55) * 0.12) * (0.55 + 0.45 * WAKE.light);
+    if (rimMat.current) rimMat.current.opacity = 0.4 + 0.38 * WAKE.light;
+    if (rimGlowMat.current) rimGlowMat.current.opacity = 0.08 + 0.16 * WAKE.links;
+    if (plain.current) plain.current.opacity = 0.12 + 0.16 * WAKE.light;
+    if (lamp.current) lamp.current.intensity = 3.4 * WAKE.links;
   });
 
   return (
     <group ref={group}>
+      {!rich ? (
+      <mesh geometry={landscape}>
+        <meshBasicMaterial ref={plain} vertexColors color="#6a4ac8" transparent opacity={0.12} depthWrite={false} />
+      </mesh>
+      ) : (
       <mesh geometry={landscape} receiveShadow>
         <meshPhysicalMaterial
           ref={glow}
@@ -256,6 +301,8 @@ export function BrainLandscape() {
           depthWrite={false}
         />
       </mesh>
+      )}
+      {rich && <>
       <mesh geometry={cortex} position={[0, BRAIN_TOP - 3.55, -0.35]} scale={[RX * 1.08, 4.35, RZ * 1.06]}>
         <meshPhysicalMaterial color="#12081f" transparent opacity={0.28} transmission={0.7} thickness={2.2} roughness={0.7} ior={1.08} attenuationColor="#0a0418" attenuationDistance={1.3} emissive="#2a1460" emissiveIntensity={0.08} depthWrite={false} />
       </mesh>
@@ -266,16 +313,22 @@ export function BrainLandscape() {
         <cylinderGeometry args={[0.7, 1.05, 2.4, 18]} />
         <meshPhysicalMaterial color="#140820" transparent opacity={0.28} transmission={0.62} roughness={0.7} depthWrite={false} />
       </mesh>
-      <points geometry={dust} raycast={() => null}>
-        <pointsMaterial ref={dustMat} vertexColors size={0.11} sizeAttenuation transparent opacity={0.78} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+      </>}
+      {!rich && (
+        <mesh geometry={cortex} position={[0, BRAIN_TOP - 3.55, -0.35]} scale={[RX * 1.08, 4.35, RZ * 1.06]}>
+          <meshBasicMaterial color="#12081f" transparent opacity={0.35} depthWrite={false} />
+        </mesh>
+      )}
+      <points geometry={vista ? vistaDust : dust} raycast={() => null}>
+        <pointsMaterial key={vista ? "vista" : "island"} map={vista ? dustDot : null} ref={dustMat} vertexColors size={0.11} sizeAttenuation transparent opacity={0.78} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </points>
       <mesh geometry={rimGlow} raycast={() => null}>
-        <meshBasicMaterial color="#6d5ad6" transparent opacity={0.24} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+        <meshBasicMaterial ref={rimGlowMat} color="#6d5ad6" transparent opacity={0.24} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </mesh>
       <mesh geometry={rim} raycast={() => null}>
-        <meshBasicMaterial color="#9b86ff" transparent opacity={0.78} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial ref={rimMat} color="#9b86ff" transparent opacity={0.78} depthWrite={false} toneMapped={false} />
       </mesh>
-      <pointLight position={[0, BRAIN_TOP + 1.2, 0]} intensity={3.4} distance={16} color="#8a68e8" />
+      <pointLight ref={lamp} position={[0, BRAIN_TOP + 1.2, 0]} intensity={0} distance={16} color="#8a68e8" />
     </group>
   );
 }

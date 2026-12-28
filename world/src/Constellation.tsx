@@ -2,6 +2,7 @@ import { useEffect, useRef, type CSSProperties, type PointerEvent as ReactPointe
 import type { IndexItem } from "./sections";
 import { screenRects, type ScreenRect } from "./screenRects";
 import { bendPath, type Pt } from "./bendPath";
+import { isResting } from "./wake";
 import { getPicked, getResetTick, isArrange, localStars, pick, savedStars, storeLocalStars, useLayoutVersion } from "./layout";
 
 export interface Spot {
@@ -181,6 +182,7 @@ export function Constellation({ items: all, spots: authored, chains, loops = [],
     let last = performance.now();
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
+      if (isResting(now) && now - last < 31) return;
       const dt = Math.min((now - last) / 1000, 1 / 30);
       last = now;
       const els = starRefs.current;

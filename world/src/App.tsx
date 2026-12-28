@@ -6,6 +6,9 @@ import { IS_OPEN, SECTIONS } from "./sections";
 import { getPicked, getPose, getSelected, GROUND_IDS, isArrange, LAYOUT_LABEL, patchPose, resetLayout, saveLayoutToCode, setArrange, useLayoutVersion } from "./layout";
 import { useOverlay } from "./Overlay";
 import { resetView, ViewHandle } from "./ViewHandle";
+import { WakePanel } from "./WakePanel";
+import { FramePacer } from "./wakeLight";
+import { recentlyRested } from "./wake";
 import type { EscalatorDirection } from "./buildings/RegretRecyclingStation";
 import { ControlsBar } from "./Controls";
 import { MOODS } from "./Interior";
@@ -45,7 +48,7 @@ function Panels({ index, seen, lift, onLift, inspect, onInspect, onEnter, onExhi
   return (
     <>
       {SECTIONS.map((s, i) => (
-        <section key={s.id} className="hero-wrap" style={{ top: `${i * 100}vh` }}>
+        <section key={s.id} className={`hero-wrap${Math.abs(i - index) > 1 ? " is-far" : ""}`} style={{ top: `${i * 100}vh` }}>
           {i === 0 ? (
             <Hero section={s} away={inspect} onExhibit={onExhibit} />
           ) : (
@@ -191,13 +194,14 @@ export default function App() {
   const moodName = mood >= 0 ? MOODS[mood].name : "выключен";
   return (
     <>
-      <Canvas shadows dpr={dpr} camera={{ position: [0, 11, 20], fov: 42, near: 0.1, far: 200 }} gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}>
+      <Canvas shadows frameloop="never" dpr={dpr} camera={{ position: [0, 11, 20], fov: 42, near: 0.1, far: 200 }} gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}>
+        <FramePacer />
         <PerformanceMonitor
           ms={1500}
           iterations={6}
           bounds={() => [40, 1000]}
           flipflops={Infinity}
-          onDecline={() => setDpr((d) => Math.max(1, d - 0.25))}
+          onDecline={() => { if (!recentlyRested()) setDpr((d) => Math.max(1, d - 0.25)); }}
         />
         <Suspense fallback={null}>
           <ScrollControls pages={SECTIONS.length} damping={0.22}>
@@ -245,6 +249,7 @@ export default function App() {
         </div>
       </header>
       {!inspect && !inside && <ViewHandle raised={CAN_ARRANGE} />}
+      {!inspect && !inside && !arranging && <WakePanel />}
       {CAN_ARRANGE && !inspect && !inside && (
         <button type="button" className={`arrange-toggle${arranging ? " is-on" : ""}`} onClick={() => setArrange(!arranging)}>
           {arranging ? "Готово" : "Расстановка"}

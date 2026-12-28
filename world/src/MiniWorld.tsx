@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Movable } from "./Arrange";
+import { activateWake } from "./wakeLight";
 import { isArrange } from "./layout";
 import { pulseAllLinks } from "./links";
 import { playCue } from "./audio/cues";
@@ -111,6 +112,7 @@ function NotePad() {
   const hit = (e: { stopPropagation: () => void }) => {
     if (isArrange()) return;
     e.stopPropagation();
+    activateWake("note");
     setLit(true);
     playCue("note.bells", { mood: currentMood() });
     mark("note");

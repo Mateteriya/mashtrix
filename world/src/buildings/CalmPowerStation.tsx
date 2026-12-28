@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { PanelGlyph, type GlyphKind } from '../PanelGlyphs';
 import { SWAY, SWAY_AMP, swayAt } from '../swayState';
 import { playCue } from '../audio/cues';
+import { getPose } from '../layout';
 
 // ——— Ручей ———
 const STREAM_WIDTH = 0.95;
@@ -329,7 +330,7 @@ const ZoomChip = React.memo(function ZoomChip({ x, y, zoomed, onPress }: { x: nu
         </mesh>
       )}
       {hover && (
-        <Html position={[0, 0.03, 0.01]} center distanceFactor={0.6} zIndexRange={[30, 20]} style={{ pointerEvents: 'none' }}>
+        <Html position={[0, 0.03, 0.01]} center distanceFactor={0.6 * getPose('calm').scale} zIndexRange={[30, 20]} style={{ pointerEvents: 'none' }}>
           <div className="panel-hint">{zoomed ? 'отойти' : 'приблизить пульт'}</div>
         </Html>
       )}
@@ -397,7 +398,7 @@ const PanelButton = React.memo(function PanelButton({ x, r, tone, on, label, gly
       </mesh>
       {glyph && <PanelGlyph kind={glyph} size={0.0085} y={-0.056} color={tone} lit={on || hover} />}
       {hover && label && (
-        <Html position={[0, r * 3, 0.01]} center distanceFactor={0.6} zIndexRange={[30, 20]} style={{ pointerEvents: 'none' }}>
+        <Html position={[0, r * 3, 0.01]} center distanceFactor={0.6 * getPose('calm').scale} zIndexRange={[30, 20]} style={{ pointerEvents: 'none' }}>
           <div className="panel-hint">{label}{on ? ' · выключить' : ''}</div>
         </Html>
       )}
@@ -451,13 +452,154 @@ const PanelSwitch = React.memo(function PanelSwitch({ x, on, label, glyph, onTog
       </mesh>
       {glyph && <PanelGlyph kind={glyph} size={0.0075} y={-0.036} color="#ffd37a" lit={on} />}
       {hover && label && (
-        <Html position={[0, 0.032, 0.01]} center distanceFactor={0.6} zIndexRange={[30, 20]} style={{ pointerEvents: 'none' }}>
+        <Html position={[0, 0.032, 0.01]} center distanceFactor={0.6 * getPose('calm').scale} zIndexRange={[30, 20]} style={{ pointerEvents: 'none' }}>
           <div className="panel-hint">{label} · {on ? 'выключить' : 'включить'}</div>
         </Html>
       )}
     </group>
   );
 });
+
+interface PalmConfig { trunkHeight: number; baseRotation: number; mainLeaves: number; midLeaves: number; youngLeaves: number; leafOffset: number }
+const trunkRadiusBottom = 0.08;
+const trunkRadiusTop = 0.05;
+const leafColor = 0x228b22;
+const leafColorLight = 0x32cd32;
+const palmTrunkColor = new THREE.Color(0x8b7355);
+// Компонент изогнутого листа пальмы — цельная геометрия
+const PalmLeaf = ({ 
+  angle, 
+  tilt, 
+  length, 
+  color 
+}: { 
+  angle: number; 
+  tilt: number; 
+  length: number; 
+  color: number;
+}) => {
+  // Создаём цельный лист с изгибом и толщиной через BufferGeometry
+  const leafGeo = useMemo(() => {
+    const segments = 8; // Количество сегментов вдоль листа
+    const widthSegs = 4; // Больше сегментов для выпуклости
+    const baseWidth = 0.18; // Шире листья
+    const thickness = 0.015; // Толщина листа (выпуклость)
+    
+    const vertices: number[] = [];
+    const indices: number[] = [];
+    
+    // Генерируем вершины изогнутого листа с выпуклым профилем
+    for (let i = 0; i <= segments; i++) {
+      const t = i / segments;
+      // Позиция вдоль листа с изгибом
+      const x = t * length;
+      const yBase = -t * t * tilt * length * 0.4; // Параболический изгиб вниз
+      const width = baseWidth * (1 - t * 0.7); // Сужение к концу
+      const thicknessFade = 1 - t * 0.8; // Толщина уменьшается к концу
+      
+      for (let j = 0; j <= widthSegs; j++) {
+        const wFrac = j / widthSegs - 0.5; // -0.5 до 0.5
+        const w = wFrac * width;
+        // Выпуклый профиль — центр выше краёв (парабола по ширине)
+        const bulge = (1 - 4 * wFrac * wFrac) * thickness * thicknessFade;
+        vertices.push(x, yBase + bulge, w);
+      }
+    }
+    
+    // Генерируем индексы треугольников
+    for (let i = 0; i < segments; i++) {
+      for (let j = 0; j < widthSegs; j++) {
+        const a = i * (widthSegs + 1) + j;
+        const b = a + 1;
+        const c = a + (widthSegs + 1);
+        const d = c + 1;
+        indices.push(a, c, b);
+        indices.push(b, c, d);
+      }
+    }
+    
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  }, [length, tilt]);
+  
+  return (
+    <group rotation={[0, angle, 0]}>
+      <mesh geometry={leafGeo}>
+        <meshLambertMaterial color={color} side={THREE.DoubleSide} />
+      </mesh>
+    </group>
+  );
+};
+
+const PalmTree = ({ 
+  x, y, z, config
+}: {
+  x: number; y: number; z: number; config: PalmConfig;
+}) => {
+  const { trunkHeight, baseRotation, mainLeaves, midLeaves, youngLeaves, leafOffset } = config;
+  return (
+    <group position={[x, y + trunkHeight / 2, z]} rotation={[0, baseRotation, 0]}>
+      {/* Ствол пальмы */}
+      <mesh>
+        <cylinderGeometry args={[trunkRadiusTop, trunkRadiusBottom, trunkHeight, 8]} />
+        <meshLambertMaterial color={palmTrunkColor} />
+      </mesh>
+      {/* Крона — листья свешиваются в разные стороны от верхушки */}
+      <group position={[0, trunkHeight / 2 - 0.01, 0]}>
+        {/* Шапка — прикрывает верхушку ствола */}
+        <mesh position={[0, -0.02, 0]}>
+          <sphereGeometry args={[0.1, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2]} />
+          <meshLambertMaterial color={leafColor} />
+        </mesh>
+        {/* Основные листья — густая крона */}
+        {Array.from({ length: mainLeaves }).map((_, i) => {
+          const leafAngle = (i / mainLeaves) * Math.PI * 2 + leafOffset + (i % 2) * 0.12;
+          const tilt = 1.05 + (i % 3) * 0.18;
+          const length = 0.52 + (i % 2) * 0.12;
+          return (
+            <PalmLeaf
+              key={i}
+              angle={leafAngle}
+              tilt={tilt}
+              length={length}
+              color={i % 2 === 0 ? leafColor : leafColorLight}
+            />
+          );
+        })}
+        {/* Средний ярус — между основными */}
+        {Array.from({ length: midLeaves }).map((_, i) => {
+          const leafAngle = (i / midLeaves) * Math.PI * 2 + leafOffset + Math.PI / 9;
+          return (
+            <PalmLeaf
+              key={`mid-${i}`}
+              angle={leafAngle}
+              tilt={0.85 + (i % 2) * 0.1}
+              length={0.38 + (i % 2) * 0.05}
+              color={leafColor}
+            />
+          );
+        })}
+        {/* Молодые листья в центре */}
+        {Array.from({ length: youngLeaves }).map((_, i) => {
+          const leafAngle = (i / youngLeaves) * Math.PI * 2 + leafOffset + Math.PI / 14;
+          return (
+            <PalmLeaf
+              key={`young-${i}`}
+              angle={leafAngle}
+              tilt={0.25 + (i % 2) * 0.1}
+              length={0.22 + (i % 2) * 0.06}
+              color={leafColorLight}
+            />
+          );
+        })}
+      </group>
+    </group>
+  );
+};
+
 
 export default function CalmPowerStation({
   position,
@@ -2048,7 +2190,6 @@ export default function CalmPowerStation({
 
   const shoreColor = new THREE.Color(0x90c078);
   const shoreEdgeFillColor = new THREE.Color(0xc4a35a); // песок/жёлто-бежевый
-  const palmTrunkColor = new THREE.Color(0x8b7355);
   const palmLeafColor = new THREE.Color(0x2d5a27);
 
   // Очистка кэша геометрий при размонтировании
@@ -2515,10 +2656,6 @@ export default function CalmPowerStation({
         const palm2X = Math.cos(angle2) * palmR;
         const palm2Z = Math.sin(angle2) * palmR;
 
-        const trunkRadiusBottom = 0.08;
-        const trunkRadiusTop = 0.05;
-        const leafColor = 0x228b22; // ForestGreen
-        const leafColorLight = 0x32cd32; // LimeGreen
 
         // Параметры каждой пальмы: высота, поворот ствола, кол-во листьев
         const palm1Config = {
@@ -2538,144 +2675,10 @@ export default function CalmPowerStation({
           leafOffset: Math.PI / 6, // Сдвиг ориентации листьев
         };
 
-        // Компонент изогнутого листа пальмы — цельная геометрия
-        const PalmLeaf = ({ 
-          angle, 
-          tilt, 
-          length, 
-          color 
-        }: { 
-          angle: number; 
-          tilt: number; 
-          length: number; 
-          color: number;
-        }) => {
-          // Создаём цельный лист с изгибом и толщиной через BufferGeometry
-          const leafGeo = useMemo(() => {
-            const segments = 8; // Количество сегментов вдоль листа
-            const widthSegs = 4; // Больше сегментов для выпуклости
-            const baseWidth = 0.18; // Шире листья
-            const thickness = 0.015; // Толщина листа (выпуклость)
-            
-            const vertices: number[] = [];
-            const indices: number[] = [];
-            
-            // Генерируем вершины изогнутого листа с выпуклым профилем
-            for (let i = 0; i <= segments; i++) {
-              const t = i / segments;
-              // Позиция вдоль листа с изгибом
-              const x = t * length;
-              const yBase = -t * t * tilt * length * 0.4; // Параболический изгиб вниз
-              const width = baseWidth * (1 - t * 0.7); // Сужение к концу
-              const thicknessFade = 1 - t * 0.8; // Толщина уменьшается к концу
-              
-              for (let j = 0; j <= widthSegs; j++) {
-                const wFrac = j / widthSegs - 0.5; // -0.5 до 0.5
-                const w = wFrac * width;
-                // Выпуклый профиль — центр выше краёв (парабола по ширине)
-                const bulge = (1 - 4 * wFrac * wFrac) * thickness * thicknessFade;
-                vertices.push(x, yBase + bulge, w);
-              }
-            }
-            
-            // Генерируем индексы треугольников
-            for (let i = 0; i < segments; i++) {
-              for (let j = 0; j < widthSegs; j++) {
-                const a = i * (widthSegs + 1) + j;
-                const b = a + 1;
-                const c = a + (widthSegs + 1);
-                const d = c + 1;
-                indices.push(a, c, b);
-                indices.push(b, c, d);
-              }
-            }
-            
-            const geo = new THREE.BufferGeometry();
-            geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-            geo.setIndex(indices);
-            geo.computeVertexNormals();
-            return geo;
-          }, [length, tilt]);
-          
-          return (
-            <group rotation={[0, angle, 0]}>
-              <mesh geometry={leafGeo}>
-                <meshLambertMaterial color={color} side={THREE.DoubleSide} />
-              </mesh>
-            </group>
-          );
-        };
-
-        const PalmTree = ({ 
-          x, z, config 
-        }: { 
-          x: number; z: number; config: typeof palm1Config;
-        }) => {
-          const { trunkHeight, baseRotation, mainLeaves, midLeaves, youngLeaves, leafOffset } = config;
-          return (
-            <group position={[x, streamY + trunkHeight / 2, z]} rotation={[0, baseRotation, 0]}>
-              {/* Ствол пальмы */}
-              <mesh>
-                <cylinderGeometry args={[trunkRadiusTop, trunkRadiusBottom, trunkHeight, 8]} />
-                <meshLambertMaterial color={palmTrunkColor} />
-              </mesh>
-              {/* Крона — листья свешиваются в разные стороны от верхушки */}
-              <group position={[0, trunkHeight / 2 - 0.01, 0]}>
-                {/* Шапка — прикрывает верхушку ствола */}
-                <mesh position={[0, -0.02, 0]}>
-                  <sphereGeometry args={[0.1, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2]} />
-                  <meshLambertMaterial color={leafColor} />
-                </mesh>
-                {/* Основные листья — густая крона */}
-                {Array.from({ length: mainLeaves }).map((_, i) => {
-                  const leafAngle = (i / mainLeaves) * Math.PI * 2 + leafOffset + (i % 2) * 0.12;
-                  const tilt = 1.05 + (i % 3) * 0.18;
-                  const length = 0.52 + (i % 2) * 0.12;
-                  return (
-                    <PalmLeaf
-                      key={i}
-                      angle={leafAngle}
-                      tilt={tilt}
-                      length={length}
-                      color={i % 2 === 0 ? leafColor : leafColorLight}
-                    />
-                  );
-                })}
-                {/* Средний ярус — между основными */}
-                {Array.from({ length: midLeaves }).map((_, i) => {
-                  const leafAngle = (i / midLeaves) * Math.PI * 2 + leafOffset + Math.PI / 9;
-                  return (
-                    <PalmLeaf
-                      key={`mid-${i}`}
-                      angle={leafAngle}
-                      tilt={0.85 + (i % 2) * 0.1}
-                      length={0.38 + (i % 2) * 0.05}
-                      color={leafColor}
-                    />
-                  );
-                })}
-                {/* Молодые листья в центре */}
-                {Array.from({ length: youngLeaves }).map((_, i) => {
-                  const leafAngle = (i / youngLeaves) * Math.PI * 2 + leafOffset + Math.PI / 14;
-                  return (
-                    <PalmLeaf
-                      key={`young-${i}`}
-                      angle={leafAngle}
-                      tilt={0.25 + (i % 2) * 0.1}
-                      length={0.22 + (i % 2) * 0.06}
-                      color={leafColorLight}
-                    />
-                  );
-                })}
-              </group>
-            </group>
-          );
-        };
-        
         return (
           <>
-            <PalmTree x={palm1X} z={palm1Z} config={palm1Config} />
-            <PalmTree x={palm2X} z={palm2Z} config={palm2Config} />
+            <PalmTree x={palm1X} y={streamY} z={palm1Z} config={palm1Config} />
+            <PalmTree x={palm2X} y={streamY} z={palm2Z} config={palm2Config} />
           </>
         );
       })()}

@@ -2,6 +2,9 @@ import { useEffect, useRef, type ReactNode } from "react";
 import * as THREE from "three";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { BRAIN_TOP } from "./BrainLandscape";
+import { activateWake, Wakeable } from "./wakeLight";
+import { nextStep } from "./wake";
+import { scenePose } from "./vista";
 import {
   commitLayout,
   getPose,
@@ -27,7 +30,7 @@ export function Movable({ id, lift = 0, children }: { id: LayoutId; lift?: numbe
   const { camera, gl } = useThree();
 
   const place = () => {
-    const pose = getPose(id);
+    const pose = id === "calm" ? getPose(id) : scenePose(id);
     const node = group.current;
     if (!node) return;
     // Every ground object gets its own flat pad, so it always stands at the pad height.
@@ -104,8 +107,17 @@ export function Movable({ id, lift = 0, children }: { id: LayoutId; lift?: numbe
     <group
       ref={group}
       onPointerDown={down}
+      onClick={(e) => {
+        if (e.delta < 6 && nextStep()?.id === id && activateWake(id)) e.stopPropagation();
+      }}
+      onPointerOut={() => {
+        if (id === "saturn" && !isArrange()) document.body.style.cursor = "";
+      }}
       onPointerOver={(e) => {
-        if (!isArrange()) return;
+        if (!isArrange()) {
+          if (nextStep()?.id === id) document.body.style.cursor = "pointer";
+          return;
+        }
         e.stopPropagation();
         if (!drag.current) document.body.style.cursor = "grab";
       }}
@@ -116,7 +128,7 @@ export function Movable({ id, lift = 0, children }: { id: LayoutId; lift?: numbe
           <meshBasicMaterial color="#ffe2a8" transparent opacity={0.55} depthWrite={false} toneMapped={false} />
         </mesh>
       )}
-      {children}
+      <Wakeable id={id}>{children}</Wakeable>
     </group>
   );
 }
