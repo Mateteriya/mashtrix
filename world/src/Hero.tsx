@@ -1,5 +1,8 @@
+import { useRef } from "react";
 import { useProgress } from "@react-three/drei";
 import { Constellation, type Spot } from "./Constellation";
+import { MatrixTitle } from "./TitleMarks";
+import { useOverlay } from "./Overlay";
 import type { Section } from "./sections";
 
 interface Props {
@@ -26,32 +29,33 @@ export const nb = (s: string) => s.replace(/ — /g, "\u00a0— ");
 
 export function Hero({ section, away, onExhibit }: Props) {
   const { active } = useProgress();
+  const shown = useRef(false);
+  if (!active) shown.current = true;
+  const kicker = useOverlay<HTMLParagraphElement>("hero.kicker", "Надзаголовок");
+  const lead = useOverlay<HTMLDivElement>("hero.lead", "Описание");
+  const foot = useOverlay<HTMLElement>("hero.foot", "Подсказка внизу");
   return (
     <div className={`hero${active ? "" : " is-ready"}${away ? " is-away" : ""}`}>
       <div className="hero-veil" aria-hidden />
 
       <header className="hero-head">
-        <p className="hero-kicker">{section.kicker}</p>
-        <h1 className="hero-title">
-          <svg className="hero-orbit" viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden>
-            <path id="hero-orbit-path" d="M 4 30 A 96 22 0 1 0 196 30 A 96 22 0 1 0 4 30" />
-            <circle r="2.2">
-              <animateMotion dur="14s" repeatCount="indefinite">
-                <mpath href="#hero-orbit-path" />
-              </animateMotion>
-            </circle>
-          </svg>
-          <span>{section.title}</span>
-        </h1>
-        {section.text.map((t) => (
-          <p key={t} className="hero-lead">{nb(t)}</p>
-        ))}
+        <p className="hero-kicker" {...kicker}>{section.kicker}</p>
+        <MatrixTitle text={section.title} ready={shown.current} />
+        <div className="hero-leads" {...lead}>
+          {section.text.map((t) => (
+            <p key={t} className="hero-lead">
+              {nb(t).split(/(с AI)/).map((part, i) => part === "с AI"
+                ? <span key={i} className="hero-ai">с <b>AI</b></span>
+                : part)}
+            </p>
+          ))}
+        </div>
       </header>
 
       <Constellation items={section.index ?? []} spots={SPOTS} chains={CHAINS} store="mashter.stars.v6" onExhibit={onExhibit} />
 
       {section.foot && (
-        <footer className="hero-foot">
+        <footer className="hero-foot" {...foot}>
           <span className="scroll-mouse" aria-hidden><i /></span>
           <p>{nb(section.foot)}</p>
         </footer>

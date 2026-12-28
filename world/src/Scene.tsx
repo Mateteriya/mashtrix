@@ -1,5 +1,6 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { Constellation, type Spot } from "./Constellation";
+import { useOverlay } from "./Overlay";
 import type { Section } from "./sections";
 import type { EscalatorDirection } from "./buildings/RegretRecyclingStation";
 
@@ -88,6 +89,8 @@ interface Props {
 }
 
 export function Scene({ section: s, index, seen, away, lift, onLift, onInspect, onEnter, onExhibit }: Props) {
+  const head = useOverlay<HTMLElement>(`${s.id}.head`, `Описание: ${s.title}`);
+  const foot = useOverlay<HTMLElement>(`${s.id}.foot`, `Ссылки: ${s.title}`);
   const liftSide = s.lift?.[lift];
   const stars = liftSide?.items ?? s.stars;
   const isRoute = !liftSide && s.starsLayout === "route";
@@ -114,7 +117,7 @@ export function Scene({ section: s, index, seen, away, lift, onLift, onInspect, 
     <div className={`scene scene--${s.side} scene--${s.id}${isRoute ? " scene--route" : ""}${seen ? " is-in" : ""}${away ? " is-away" : ""}`}>
       <div className="scene-veil" aria-hidden />
 
-      <header className="scene-head">
+      <header className="scene-head" {...head}>
         <p className="scene-kicker">
           <span className="scene-num">{String(index + 1).padStart(2, "0")}</span>
           {s.kicker}
@@ -166,7 +169,7 @@ export function Scene({ section: s, index, seen, away, lift, onLift, onInspect, 
         />
       )}
 
-      {s.stars && !isRoute && linkRow && <footer className="scene-foot">{linkRow}</footer>}
+      {s.stars && !isRoute && linkRow && <footer className="scene-foot" {...foot}>{linkRow}</footer>}
     </div>
   );
 }

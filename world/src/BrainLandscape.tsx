@@ -1,7 +1,7 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
-import { DEFAULT_LAYOUT, GROUND_IDS, type LayoutId } from "./layout";
+import { getLayout, GROUND_IDS, useLayoutVersion } from "./layout";
 
 /** Высота площадок, на которых стоят здания. */
 export const BRAIN_TOP = 2.42;
@@ -11,9 +11,25 @@ export const LAND_LIFT = BRAIN_TOP - 0.28;
 const RX = 12.2;
 const RZ = 9.6;
 
-const PADS: [number, number][] = (Object.keys(DEFAULT_LAYOUT) as LayoutId[])
-  .filter((id) => GROUND_IDS.has(id))
-  .map((id) => [DEFAULT_LAYOUT[id].x, DEFAULT_LAYOUT[id].z]);
+const padsNow = (): [number, number][] => {
+  const layout = getLayout();
+  return [...GROUND_IDS].map((id) => [layout[id].x, layout[id].z]);
+};
+const padKey = (pads: [number, number][]) => pads.map(([x, z]) => `${x.toFixed(2)}:${z.toFixed(2)}`).join("|");
+
+let PADS = padsNow();
+let padsAt = padKey(PADS);
+
+/** Moves the flat pads under the buildings to where the buildings stand now. */
+export function syncPads() {
+  const next = padsNow();
+  const key = padKey(next);
+  if (key !== padsAt) {
+    PADS = next;
+    padsAt = key;
+  }
+  return padsAt;
+}
 
 function onPad(x: number, z: number) {
   return PADS.some(([px, pz]) => Math.hypot(x - px, z - pz) < 1.7);
@@ -188,7 +204,18 @@ function makeRimGlow() {
 export function BrainLandscape() {
   const group = useRef<THREE.Group>(null);
   const glow = useRef<THREE.MeshPhysicalMaterial>(null);
-  const landscape = useMemo(() => makeLandscape(), []);
+  const tick = useLayoutVersion();
+  const [pads, setPads] = useState(padsAt);
+  useEffect(() => {
+    const id = window.setTimeout(() => setPads(syncPads()), 120);
+    return () => clearTimeout(id);
+  }, [tick]);
+  const landscape = useMemo(() => makeLandscape(), [pads]);
+  const shownLand = useRef(landscape);
+  useEffect(() => {
+    if (shownLand.current !== landscape) shownLand.current.dispose();
+    shownLand.current = landscape;
+  }, [landscape]);
   const dust = useMemo(() => makeDust(), []);
   const cortex = useMemo(() => foldShell(new THREE.SphereGeometry(1, 84, 60)), []);
   const cerebellum = useMemo(() => foldShell(new THREE.SphereGeometry(1, 48, 32), 1.7), []);

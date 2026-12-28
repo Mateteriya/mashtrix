@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import * as THREE from "three";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { brainSurfaceY, BRAIN_TOP } from "./BrainLandscape";
+import { BRAIN_TOP } from "./BrainLandscape";
 import {
   commitLayout,
   getPose,
@@ -30,7 +30,8 @@ export function Movable({ id, lift = 0, children }: { id: LayoutId; lift?: numbe
     const pose = getPose(id);
     const node = group.current;
     if (!node) return;
-    const y = ground ? brainSurfaceY(pose.x, pose.z) : pose.y;
+    // Every ground object gets its own flat pad, so it always stands at the pad height.
+    const y = ground ? BRAIN_TOP : pose.y;
     node.position.set(pose.x, y + (ground ? lift : 0), pose.z);
     node.rotation.y = pose.yaw;
     node.scale.setScalar(ground ? pose.scale : 1);
@@ -78,6 +79,8 @@ export function Movable({ id, lift = 0, children }: { id: LayoutId; lift?: numbe
 
   const down = (e: ThreeEvent<PointerEvent>) => {
     if (!isArrange()) return;
+    const target = e.nativeEvent.target;
+    if (target instanceof Element && target.closest("[data-overlay], .star-body")) return;
     e.stopPropagation();
     const pose = getPose(id);
     const rotate = e.shiftKey;

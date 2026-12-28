@@ -2,6 +2,7 @@ import { useEffect, useRef, type CSSProperties, type PointerEvent as ReactPointe
 import type { IndexItem } from "./sections";
 import { screenRects, type ScreenRect } from "./screenRects";
 import { bendPath, type Pt } from "./bendPath";
+import { getPicked, getResetTick, isArrange, localStars, pick, savedStars, storeLocalStars, useLayoutVersion } from "./layout";
 
 export interface Spot {
   x: number;
@@ -23,18 +24,11 @@ interface Body {
   vy: number;
   /** Pinned offset as a share of the screen, so it survives resizes. */
   pin: [number, number] | null;
+  zoom: number;
   amp: number;
   rot: number;
   hot: boolean;
   drag: { sx: number; sy: number; ox: number; oy: number; tx: number; ty: number; moved: boolean } | null;
-}
-
-function loadPins(store: string): Record<string, [number, number]> {
-  try {
-    return JSON.parse(localStorage.getItem(store) ?? "{}");
-  } catch {
-    return {};
-  }
 }
 
 interface Props {
@@ -72,8 +66,14 @@ const inflate = (r: ScreenRect, m: number, dx = 0, dy = 0): ScreenRect =>
  * Floating, draggable project stars joined by a live chain.
  * Positions are written straight to the DOM every frame, React only renders the markup.
  */
-export function Constellation({ items: all, spots, chains, loops = [], avoid = [], store, onExhibit }: Props) {
-  const items = all.slice(0, spots.length);
+export function Constellation({ items: all, spots: authored, chains, loops = [], avoid = [], store, onExhibit }: Props) {
+  useLayoutVersion();
+  const items = all.slice(0, authored.length);
+  const saved = savedStars(store);
+  const spots = authored.map((s, i) => {
+    const o = items[i] && saved[items[i].title];
+    return o ? { ...s, x: s.x + o.x * 100, y: s.y + o.y * 100, scale: (s.scale ?? 1) * o.scale } : s;
+  });
   const uid = store.replace(/\W/g, "-");
   const rootRef = useRef<HTMLDivElement>(null);
   const starRefs = useRef<(HTMLLIElement | null)[]>([]);
@@ -89,18 +89,51 @@ export function Constellation({ items: all, spots, chains, loops = [], avoid = [
   const bonds = [...segments, ...rings.flatMap((l) => l.slice(1).map((b, k) => [l[k], b] as const))];
   const loopHot = useRef<boolean[]>([]);
 
+  const resetAt = useRef(getResetTick());
   if (bodies.current.length !== items.length) {
-    const pins = loadPins(store);
-    bodies.current = items.map((it) => ({
-      x: 0, y: 0, vx: 0, vy: 0, amp: 1, rot: 0, hot: false, drag: null,
-      pin: pins[it.title] ?? null,
-    }));
+    const pins = localStars(store);
+    bodies.current = items.map((it) => {
+      const p = pins[it.title];
+      return {
+        x: 0, y: 0, vx: 0, vy: 0, amp: 1, rot: 0, hot: false, drag: null,
+        pin: p && (p.x || p.y) ? [p.x, p.y] : null,
+        zoom: p?.scale ?? 1,
+      };
+    });
+  } else if (resetAt.current !== getResetTick()) {
+    bodies.current.forEach((b) => {
+      b.pin = null;
+      b.zoom = 1;
+      b.x = b.y = b.vx = b.vy = 0;
+    });
   }
+  resetAt.current = getResetTick();
 
   const savePins = () => {
-    const out: Record<string, [number, number]> = {};
-    bodies.current.forEach((b, i) => { if (b.pin) out[items[i].title] = b.pin; });
-    try { localStorage.setItem(store, JSON.stringify(out)); } catch { /* storage may be blocked */ }
+    const out: Record<string, { x: number; y: number; scale: number }> = {};
+    bodies.current.forEach((b, i) => {
+      if (b.pin || b.zoom !== 1) out[items[i].title] = { x: b.pin?.[0] ?? 0, y: b.pin?.[1] ?? 0, scale: b.zoom };
+    });
+    storeLocalStars(store, out);
+  };
+
+  const choose = (i: number) => {
+    const b = bodies.current[i];
+    const root = rootRef.current!;
+    pick({
+      key: `${store}:${items[i].title}`,
+      label: items[i].title,
+      nudge: (dx, dy) => {
+        const [x, y] = b.pin ?? [0, 0];
+        b.pin = [x + dx / root.clientWidth, y + dy / root.clientHeight];
+        savePins();
+      },
+      zoom: (f) => {
+        b.zoom = Math.min(2.2, Math.max(0.5, b.zoom * f));
+        starRefs.current[i]?.style.setProperty("--star-scale", String((spotsRef.current[i].scale ?? 1) * b.zoom));
+        savePins();
+      },
+    });
   };
 
   useEffect(() => {
@@ -330,6 +363,7 @@ export function Constellation({ items: all, spots, chains, loops = [], avoid = [
     // Otherwise the press starts a text selection, and the next press drags that selection natively.
     e.preventDefault();
     window.getSelection()?.removeAllRanges();
+    if (isArrange()) choose(i);
     const b = bodies.current[i];
     const root = rootRef.current!;
     const el = starRefs.current[i]!;
@@ -375,6 +409,8 @@ export function Constellation({ items: all, spots, chains, loops = [], avoid = [
 
   const unpin = (i: number) => {
     bodies.current[i].pin = null;
+    bodies.current[i].zoom = 1;
+    starRefs.current[i]?.style.setProperty("--star-scale", String(spotsRef.current[i].scale ?? 1));
     starRefs.current[i]?.classList.remove("is-pinned");
     savePins();
   };
@@ -422,14 +458,14 @@ export function Constellation({ items: all, spots, chains, loops = [], avoid = [
             "--c": item.color ?? "#e8b9ff",
             "--c2": item.tint ?? item.color ?? "#ffd9a8",
             "--d": i,
-            "--star-scale": spot.scale ?? 1,
+            "--star-scale": (spot.scale ?? 1) * (bodies.current[i]?.zoom ?? 1),
           } as CSSProperties;
           const pinned = !!bodies.current[i]?.pin;
           return (
             <li
               key={item.title}
               ref={(el) => { starRefs.current[i] = el; }}
-              className={`star star--${spot.side}${item.accent ? " star--key" : ""}${item.ghost ? " star--ghost" : ""}${pinned ? " is-pinned" : ""}`}
+              className={`star star--${spot.side}${item.accent ? " star--key" : ""}${item.ghost ? " star--ghost" : ""}${pinned ? " is-pinned" : ""}${isArrange() && getPicked()?.key === `${store}:${item.title}` ? " is-chosen" : ""}`}
               style={style}
             >
               <div
@@ -437,7 +473,7 @@ export function Constellation({ items: all, spots, chains, loops = [], avoid = [
                 onPointerDown={onPointerDown(i)}
                 onPointerEnter={() => setHot(i, true)}
                 onPointerLeave={() => setHot(i, false)}
-                onClickCapture={(e) => { if (suppressClick.current) { e.preventDefault(); e.stopPropagation(); } }}
+                onClickCapture={(e) => { if (suppressClick.current || isArrange()) { e.preventDefault(); e.stopPropagation(); } }}
                 onClick={() => { if (!suppressClick.current && item.exhibit && onExhibit) onExhibit(item.exhibit); }}
               >
                 <span className="star-grip" onDoubleClick={() => unpin(i)} aria-hidden>

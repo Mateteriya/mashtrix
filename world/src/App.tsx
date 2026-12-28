@@ -3,11 +3,14 @@ import { Canvas } from "@react-three/fiber";
 import { PerformanceMonitor, Scroll, ScrollControls, useProgress } from "@react-three/drei";
 import World, { goToSection } from "./World";
 import { IS_OPEN, SECTIONS } from "./sections";
-import { getPose, getSelected, isArrange, layoutText, LAYOUT_LABEL, patchPose, resetLayout, setArrange, useLayoutVersion } from "./layout";
+import { getPicked, getPose, getSelected, GROUND_IDS, isArrange, LAYOUT_LABEL, patchPose, resetLayout, saveLayoutToCode, setArrange, useLayoutVersion } from "./layout";
+import { useOverlay } from "./Overlay";
+import { resetView, ViewHandle } from "./ViewHandle";
 import type { EscalatorDirection } from "./buildings/RegretRecyclingStation";
 import { ControlsBar } from "./Controls";
 import { MOODS } from "./Interior";
 import { Hero } from "./Hero";
+import { BrandMark } from "./TitleMarks";
 import { Scene } from "./Scene";
 import { SoundButton, useSoundSettings } from "./audio/SoundButton";
 import { installAudioUnlock, setSoundSettings } from "./audio/engine";
@@ -79,6 +82,19 @@ export default function App() {
   useLayoutVersion();
   const arranging = isArrange();
   const selected = getSelected();
+  const picked = getPicked();
+  const brand = useOverlay<HTMLButtonElement>("brand", "Mashter");
+  const [saving, setSaving] = useState<"idle" | "busy" | "done" | "fail">("idle");
+  const saveCode = async () => {
+    setSaving("busy");
+    try {
+      await saveLayoutToCode();
+      setSaving("done");
+    } catch {
+      setSaving("fail");
+    }
+    setTimeout(() => setSaving("idle"), 2200);
+  };
   const [seen, setSeen] = useState(0);
   const [lift, setLift] = useState<EscalatorDirection>("up");
   const [inspect, setInspect] = useState(false);
@@ -108,7 +124,14 @@ export default function App() {
   }, [inside]);
   useEffect(() => {
     if (!arranging) return;
+    resetView();
     const onWheel = (e: WheelEvent) => {
+      const item = getPicked();
+      if (item) {
+        e.preventDefault();
+        item.zoom(e.deltaY > 0 ? 0.95 : 1.05);
+        return;
+      }
       const id = getSelected();
       if (!id) return;
       e.preventDefault();
@@ -118,11 +141,26 @@ export default function App() {
       patchPose(id, { scale: Math.min(max, Math.max(min, pose.scale * (e.deltaY > 0 ? 0.94 : 1.06))) });
     };
     const onKey = (e: KeyboardEvent) => {
+      const item = getPicked();
+      if (item) {
+        const px = e.shiftKey ? 1 : 6;
+        if (e.key === "ArrowLeft") item.nudge(-px, 0);
+        else if (e.key === "ArrowRight") item.nudge(px, 0);
+        else if (e.key === "ArrowUp") item.nudge(0, -px);
+        else if (e.key === "ArrowDown") item.nudge(0, px);
+        else if (item.turn && (e.code === "KeyQ")) item.turn(-2);
+        else if (item.turn && (e.code === "KeyE")) item.turn(2);
+        else return;
+        e.preventDefault();
+        return;
+      }
       const id = getSelected();
       if (!id) return;
       const step = e.shiftKey ? 0.08 : 0.28;
       const pose = getPose(id);
-      if (e.key === "ArrowLeft") patchPose(id, { x: pose.x - step });
+      if (!GROUND_IDS.has(id) && (e.key === "PageUp" || e.code === "KeyR")) patchPose(id, { y: pose.y + step });
+      else if (!GROUND_IDS.has(id) && (e.key === "PageDown" || e.code === "KeyF")) patchPose(id, { y: pose.y - step });
+      else if (e.key === "ArrowLeft") patchPose(id, { x: pose.x - step });
       else if (e.key === "ArrowRight") patchPose(id, { x: pose.x + step });
       else if (e.key === "ArrowUp") patchPose(id, { z: pose.z - step });
       else if (e.key === "ArrowDown") patchPose(id, { z: pose.z + step });
@@ -186,9 +224,9 @@ export default function App() {
       </Canvas>
 
       <header className="topbar">
-        <button className="brand" onClick={() => goToSection("intro")}>
+        <button className="brand" onClick={() => goToSection("intro")} aria-label="Mashter" {...brand}>
           <img src="./favicon.png" alt="" />
-          Mashter
+          <BrandMark text="Mashter" />
         </button>
         <div className="topbar-right">
         <nav className="dots" aria-label="Разделы острова">
@@ -206,7 +244,8 @@ export default function App() {
         <SoundButton />
         </div>
       </header>
-      {CAN_ARRANGE && index === 0 && !inspect && !inside && (
+      {!inspect && !inside && <ViewHandle raised={CAN_ARRANGE} />}
+      {CAN_ARRANGE && !inspect && !inside && (
         <button type="button" className={`arrange-toggle${arranging ? " is-on" : ""}`} onClick={() => setArrange(!arranging)}>
           {arranging ? "Готово" : "Расстановка"}
         </button>
@@ -214,11 +253,17 @@ export default function App() {
       {arranging && (
         <div className="arrange-bar">
           <span>
-            <b>{selected ? LAYOUT_LABEL[selected] : "Расстановка"}</b>
-            <small>Тяните объект. Колесо — размер. Shift или Q/E — поворот. Стрелки — точный сдвиг. Названия звёзд тоже двигаются.</small>
+            <b>{selected ? LAYOUT_LABEL[selected] : picked ? picked.label : "Расстановка"}</b>
+            <small>
+              {selected && !GROUND_IDS.has(selected)
+                ? "Тяните объект. Колесо — размер. Shift или Q/E — поворот. R/F — высота. Стрелки — точный сдвиг."
+                : "Тяните здания, звёзды и надписи. Колесо — размер. Shift или Q/E — поворот. Стрелки — точный сдвиг."}
+            </small>
           </span>
           <button type="button" onClick={() => resetLayout()}>Сбросить</button>
-          <button type="button" onClick={() => navigator.clipboard?.writeText(layoutText())}>Скопировать</button>
+          <button type="button" className="arrange-save" disabled={saving === "busy"} onClick={saveCode}>
+            {saving === "busy" ? "Сохраняю…" : saving === "done" ? "Сохранено" : saving === "fail" ? "Не сохранилось" : "Сохранить в код"}
+          </button>
         </div>
       )}
       {inspect && (

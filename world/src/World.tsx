@@ -12,7 +12,7 @@ import PurplePlanet from "./buildings/PurplePlanet";
 import DataCore from "./buildings/DataCore";
 import SkillsLibrary from "./buildings/SkillsLibrary";
 import PrototypingLab from "./buildings/PrototypingLab";
-import { BrainLandscape, BRAIN_TOP, LAND_LIFT, brainSurfaceY } from "./BrainLandscape";
+import { BrainLandscape, BRAIN_TOP, LAND_LIFT, brainSurfaceY, syncPads } from "./BrainLandscape";
 import { MiniWorld } from "./MiniWorld";
 import { Movable } from "./Arrange";
 import { getPose, isArrange, useLayoutVersion, type LayoutId } from "./layout";
@@ -26,6 +26,7 @@ import { setHouseListener } from "./audio/engine";
 import { playCue } from "./audio/cues";
 import { setMusicMood } from "./audio/music";
 import { screenRects } from "./screenRects";
+import { VIEW, resetView } from "./ViewHandle";
 
 const houseLocal = new THREE.Vector3();
 const houseInv = new THREE.Matrix4();
@@ -145,6 +146,8 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
   const walk = useRef({ yaw: 0, pitch: 0, goalYaw: 0, goalPitch: 0, goalPos: ROOM_EYE.clone() });
   const keys = useRef(new Set<string>());
   const last = useRef(-1);
+  const smoothPos = useMemo(() => new THREE.Vector3(), []);
+  const userView = useRef({ yaw: 0, pitch: 0, zoom: 1, live: false });
   scrollBridge.el = scroll.el;
 
   const stepWalk = (forward: number, strafe: number) => {
@@ -157,6 +160,7 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
   useEffect(() => {
     const el = scroll.el;
     const o = orbit.current;
+    resetView();
     o.goalYaw = 0;
     o.goalPitch = 0;
     o.goalZoom = 1;
@@ -503,10 +507,35 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
         if (st === "approach") onDeep(true);
       }
     }
-    if (kk >= 0) {
-      camera.position.lerp(goalPos, kk);
+    const uv = userView.current;
+    if (kk >= 0 && st === "out") {
+      if (!uv.live) smoothPos.copy(camera.position);
+      uv.live = true;
+      smoothPos.lerp(goalPos, kk);
       look.current.lerp(goalLook, kk);
+      const kv = 1 - Math.exp(-dt * (VIEW.held ? 16 : 8));
+      uv.yaw += (VIEW.yaw - uv.yaw) * kv;
+      uv.pitch += (VIEW.pitch - uv.pitch) * kv;
+      uv.zoom += (VIEW.zoom - uv.zoom) * kv;
+      offset.subVectors(smoothPos, look.current);
+      sph.setFromVector3(offset);
+      sph.theta += uv.yaw;
+      sph.phi = THREE.MathUtils.clamp(sph.phi - uv.pitch, 0.12, 1.52);
+      sph.radius *= uv.zoom;
+      camera.position.copy(look.current).add(offset.setFromSpherical(sph));
       camera.lookAt(look.current);
+    } else {
+      if (uv.live) {
+        uv.live = false;
+        resetView();
+        uv.yaw = uv.pitch = 0;
+        uv.zoom = 1;
+      }
+      if (kk >= 0) {
+        camera.position.lerp(goalPos, kk);
+        look.current.lerp(goalLook, kk);
+        camera.lookAt(look.current);
+      }
     }
     const cam = camera as THREE.PerspectiveCamera;
     const near = st === "out" ? 0.1 : 0.02;
@@ -528,6 +557,7 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
     cam.setViewOffset(size.width, size.height, shift.current.x * size.width, shift.current.y * size.height, size.width, size.height);
     const nearest = Math.round(f);
     if (nearest !== last.current) {
+      if (last.current >= 0) resetView();
       last.current = nearest;
       onSection(nearest);
     }
@@ -593,6 +623,7 @@ function pathLayoutStamp(time: number) {
     const pose = getPose(id);
     key += `${pose.x.toFixed(2)}:${pose.z.toFixed(2)}|`;
   }
+  if (key !== pathLayoutWatch.key) syncPads();
   pathLayoutWatch.at = time;
   pathLayoutWatch.key = key;
   return key;
@@ -1031,7 +1062,7 @@ function ShoreRipples({ id, radius, color }: { id: LayoutId; radius: number; col
   useFrame(({ clock }) => {
     const pose = getPose(id);
     if (group.current) {
-      const y = GROUND_WAVE.has(id) ? brainSurfaceY(pose.x, pose.z) + 0.05 : 0.04;
+      const y = GROUND_WAVE.has(id) ? BRAIN_TOP + 0.05 : 0.04;
       group.current.position.set(pose.x, y, pose.z);
     }
     rings.current.forEach((m, i) => {
@@ -1362,7 +1393,9 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
       </Movable>
       <Movable id="core">
         <Place id="core" label="Ядро данных · связи" active={active === "core"} at={[0, 3.12, 0]}>
-          <DataCore position={[0, 0.58, 0]} />
+          <ScreenProbe id="core">
+            <DataCore position={[0, 0.58, 0]} />
+          </ScreenProbe>
         </Place>
       </Movable>
       <Movable id="library">

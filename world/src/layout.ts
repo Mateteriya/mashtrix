@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { SAVED_LAYOUT, SAVED_OVERLAYS, SAVED_STARS } from "./layout.data";
 
 export type LayoutId =
   | "lighthouse"
@@ -20,6 +21,23 @@ export interface Pose {
   scale: number;
   yaw: number;
 }
+
+/** Offset of a page label as a share of the screen. */
+export interface OverlayPose {
+  x: number;
+  y: number;
+  scale: number;
+  rotate: number;
+}
+
+/** Offset of a star from its authored anchor, as a share of the screen. */
+export interface StarPose {
+  x: number;
+  y: number;
+  scale: number;
+}
+
+export type StarMap = Record<string, Record<string, StarPose>>;
 
 export const LAYOUT_LABEL: Record<LayoutId, string> = {
   lighthouse: "Маяк",
@@ -47,56 +65,97 @@ export const GROUND_IDS = new Set<LayoutId>([
   "plate",
 ]);
 
-export const DEFAULT_LAYOUT: Record<LayoutId, Pose> = {
-  lighthouse: { x: -5.29, y: 0, z: -6.85, scale: 0.93, yaw: 0 },
-  observatory: { x: 2.09, y: 0, z: -2.63, scale: 0.88, yaw: 0 },
-  station: { x: 11.756530029977041, y: 0, z: 7.336217073566695, scale: 1.06, yaw: 0 },
-  calm: { x: 6.17, y: 0, z: 10.68, scale: 0.79, yaw: -1.2240003662109376 },
-  core: { x: -2.32, y: 0, z: 1.61, scale: 0.88, yaw: 1.424000244140625 },
-  library: { x: 12.7, y: 0, z: 2.62, scale: 0.96, yaw: -2.73600146484375 },
-  lab: { x: -0.66, y: 0, z: 7.26, scale: 1.07, yaw: 1.8000003662109376 },
-  note: { x: 2.84, y: 0, z: 4.07, scale: 1.28, yaw: 0 },
-  plate: { x: 5.92, y: 0, z: 5.31, scale: 1.36, yaw: -0.28 },
-  saturn: { x: 2.56, y: 5.12, z: -16.15, scale: 5.95, yaw: 0 },
-  planet: { x: 32, y: 6, z: -48, scale: 3, yaw: 0 },
-};
+export const DEFAULT_LAYOUT: Record<LayoutId, Pose> = cloneLayout(SAVED_LAYOUT);
+let defaultOverlays: Record<string, OverlayPose> = clone(SAVED_OVERLAYS);
+let defaultStars: StarMap = clone(SAVED_STARS);
 
 const STORE = "mashter.layout.v12";
+const OVERLAY_STORE = "mashter.overlays.v1";
+const STAR_PREFIX = "mashter.stars.v3.";
+const DEV = import.meta.env.DEV;
+
+export const NO_OFFSET: OverlayPose = { x: 0, y: 0, scale: 1, rotate: 0 };
+
+function clone<T>(v: T): T {
+  return JSON.parse(JSON.stringify(v));
+}
 
 function cloneLayout(src: Record<LayoutId, Pose>): Record<LayoutId, Pose> {
   const out = {} as Record<LayoutId, Pose>;
-  for (const id of Object.keys(DEFAULT_LAYOUT) as LayoutId[]) out[id] = { ...src[id] };
+  for (const id of Object.keys(src) as LayoutId[]) out[id] = { ...src[id] };
   return out;
+}
+
+function read(key: string): unknown {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function write(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage may be blocked */
+  }
+}
+
+function drop(key: string) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    /* storage may be blocked */
+  }
 }
 
 function load(): Record<LayoutId, Pose> {
   const base = cloneLayout(DEFAULT_LAYOUT);
-  try {
-    const raw = localStorage.getItem(STORE);
-    if (!raw) return base;
-    const parsed = JSON.parse(raw) as Partial<Record<LayoutId, Partial<Pose>>>;
-    for (const id of Object.keys(base) as LayoutId[]) {
-      const item = parsed[id];
-      if (!item) continue;
-      base[id] = {
-        x: item.x ?? base[id].x,
-        y: item.y ?? base[id].y,
-        z: item.z ?? base[id].z,
-        scale: item.scale ?? base[id].scale,
-        yaw: item.yaw ?? base[id].yaw,
-      };
-    }
-  } catch {
-    /* storage may be blocked */
+  if (!DEV) return base;
+  const parsed = read(STORE) as Partial<Record<LayoutId, Partial<Pose>>> | null;
+  if (!parsed) return base;
+  for (const id of Object.keys(base) as LayoutId[]) {
+    const item = parsed[id];
+    if (!item) continue;
+    base[id] = {
+      x: item.x ?? base[id].x,
+      y: item.y ?? base[id].y,
+      z: item.z ?? base[id].z,
+      scale: item.scale ?? base[id].scale,
+      yaw: item.yaw ?? base[id].yaw,
+    };
   }
   return base;
 }
 
+function loadOverlays(): Record<string, OverlayPose> {
+  const base = clone(defaultOverlays);
+  if (!DEV) return base;
+  const parsed = read(OVERLAY_STORE) as Record<string, Partial<OverlayPose>> | null;
+  if (!parsed) return base;
+  for (const [id, item] of Object.entries(parsed)) base[id] = { ...NO_OFFSET, ...item };
+  return base;
+}
+
 let layout = typeof localStorage === "undefined" ? cloneLayout(DEFAULT_LAYOUT) : load();
+let overlays = loadOverlays();
 let arrange = false;
 let selected: LayoutId | null = null;
+let picked: Picked | null = null;
 let version = 0;
+let resetTick = 0;
 const listeners = new Set<() => void>();
+
+/** A page label or a star chosen in arrange mode. */
+export interface Picked {
+  key: string;
+  label: string;
+  nudge: (dx: number, dy: number) => void;
+  zoom: (factor: number) => void;
+  turn?: (deg: number) => void;
+}
 
 function emit() {
   version += 1;
@@ -104,11 +163,7 @@ function emit() {
 }
 
 function save() {
-  try {
-    localStorage.setItem(STORE, JSON.stringify(layout));
-  } catch {
-    /* storage may be blocked */
-  }
+  write(STORE, layout);
 }
 
 export function getLayout() {
@@ -127,14 +182,28 @@ export function getSelected() {
   return selected;
 }
 
+export function getPicked() {
+  return picked;
+}
+
 export function setArrange(on: boolean) {
   arrange = on;
-  if (!on) selected = null;
+  if (!on) {
+    selected = null;
+    picked = null;
+  }
   emit();
 }
 
 export function selectLayout(id: LayoutId | null) {
   selected = id;
+  picked = null;
+  emit();
+}
+
+export function pick(next: Picked | null) {
+  picked = next;
+  selected = null;
   emit();
 }
 
@@ -155,18 +224,115 @@ export function commitLayout() {
   emit();
 }
 
-export function resetLayout() {
-  layout = cloneLayout(DEFAULT_LAYOUT);
-  try {
-    localStorage.removeItem(STORE);
-  } catch {
-    /* storage may be blocked */
-  }
+export function getOverlay(id: string): OverlayPose {
+  return overlays[id] ?? NO_OFFSET;
+}
+
+export function setOverlay(id: string, patch: Partial<OverlayPose>, quiet = false) {
+  overlays = { ...overlays, [id]: { ...getOverlay(id), ...patch } };
+  if (quiet) return;
+  write(OVERLAY_STORE, overlays);
   emit();
 }
 
-export function layoutText() {
-  return JSON.stringify(layout, null, 2);
+export function savedStars(store: string): Record<string, StarPose> {
+  return defaultStars[store] ?? {};
+}
+
+/** Local star adjustments on top of the saved ones. Older saves kept a bare [x, y] pair. */
+/** Visitors' own star drags live apart from the author's draft, and restart whenever the saved arrangement changes. */
+const VISITOR = DEV ? "" : `visitor.${[...JSON.stringify(SAVED_STARS)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36)}.`;
+
+export function localStars(store: string): Record<string, StarPose> {
+  const raw = read(VISITOR + store) as Record<string, [number, number] | Partial<StarPose>> | null;
+  const out: Record<string, StarPose> = {};
+  if (!raw) return out;
+  for (const [name, v] of Object.entries(raw)) {
+    if (Array.isArray(v)) out[name] = { x: v[0], y: v[1], scale: 1 };
+    else if (v) out[name] = { x: v.x ?? 0, y: v.y ?? 0, scale: v.scale ?? 1 };
+  }
+  return out;
+}
+
+export function storeLocalStars(store: string, stars: Record<string, StarPose>) {
+  if (Object.keys(stars).length) write(VISITOR + store, stars);
+  else drop(VISITOR + store);
+}
+
+function starStores() {
+  const keys: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key === "mashter.stars.v6" || key?.startsWith(STAR_PREFIX)) keys.push(key);
+    }
+  } catch {
+    /* storage may be blocked */
+  }
+  return keys;
+}
+
+export function getResetTick() {
+  return resetTick;
+}
+
+export function resetLayout() {
+  layout = cloneLayout(DEFAULT_LAYOUT);
+  overlays = clone(defaultOverlays);
+  drop(STORE);
+  drop(OVERLAY_STORE);
+  starStores().forEach(drop);
+  picked = null;
+  resetTick += 1;
+  emit();
+}
+
+const round = (n: number, d = 4) => Number(n.toFixed(d));
+
+/** Writes the whole arrangement into `src/layout.data.ts` through the dev server. */
+export async function saveLayoutToCode() {
+  const nextLayout = {} as Record<LayoutId, Pose>;
+  for (const id of Object.keys(layout) as LayoutId[]) {
+    const p = layout[id];
+    nextLayout[id] = { x: round(p.x), y: round(p.y), z: round(p.z), scale: round(p.scale), yaw: round(p.yaw) };
+  }
+  const nextOverlays: Record<string, OverlayPose> = {};
+  for (const [id, p] of Object.entries(overlays)) {
+    const q = { x: round(p.x), y: round(p.y), scale: round(p.scale), rotate: round(p.rotate, 2) };
+    if (q.x || q.y || q.scale !== 1 || q.rotate) nextOverlays[id] = q;
+  }
+  const nextStars = clone(defaultStars);
+  const stores = starStores();
+  for (const store of stores) {
+    const merged = { ...(nextStars[store] ?? {}) };
+    for (const [name, p] of Object.entries(localStars(store))) {
+      const base = merged[name] ?? { x: 0, y: 0, scale: 1 };
+      const q = { x: round(base.x + p.x), y: round(base.y + p.y), scale: round(base.scale * p.scale) };
+      if (q.x || q.y || q.scale !== 1) merged[name] = q;
+      else delete merged[name];
+    }
+    if (Object.keys(merged).length) nextStars[store] = merged;
+    else delete nextStars[store];
+  }
+
+  const res = await fetch("/__layout", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ layout: nextLayout, overlays: nextOverlays, stars: nextStars }),
+  });
+  if (!res.ok) throw new Error(await res.text());
+
+  Object.assign(DEFAULT_LAYOUT, cloneLayout(nextLayout));
+  defaultOverlays = clone(nextOverlays);
+  defaultStars = clone(nextStars);
+  layout = cloneLayout(nextLayout);
+  overlays = clone(nextOverlays);
+  drop(STORE);
+  drop(OVERLAY_STORE);
+  stores.forEach(drop);
+  picked = null;
+  resetTick += 1;
+  emit();
 }
 
 export function useLayoutVersion() {

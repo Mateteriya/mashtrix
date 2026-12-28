@@ -3,6 +3,7 @@
 import React, { useRef, useMemo, useState, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { isArrange } from '../layout';
 
 // Текстура поверхности жижи — только градиент (без волн)
 function useSludgeSurfaceTexture() {
@@ -827,7 +828,7 @@ export default function RegretRecyclingStation({
       <group position={[stairXFar + lowerHousingOffsetTowardHouse, lowerHousingCenterY, escalatorZ]} renderOrder={12}>
         <mesh
           position={[0, escalatorLowerHousingH / 2 - 0.02, -(escalatorLowerHousingD / 2 - 0.02) - 0.012]}
-          onPointerDown={(e) => { e.stopPropagation(); pickDirection('down'); }}
+          onPointerDown={(e) => { if (isArrange()) return; e.stopPropagation(); pickDirection('down'); }}
           onPointerEnter={() => { document.body.style.cursor = 'pointer'; setHoveredButton('down'); }}
           onPointerLeave={() => { document.body.style.cursor = 'default'; setHoveredButton(null); }}
         >
@@ -844,7 +845,7 @@ export default function RegretRecyclingStation({
         </mesh>
         <mesh
           position={[0, escalatorLowerHousingH / 2 - 0.02, (escalatorLowerHousingD / 2 - 0.02) + 0.012]}
-          onPointerDown={(e) => { e.stopPropagation(); pickDirection('up'); }}
+          onPointerDown={(e) => { if (isArrange()) return; e.stopPropagation(); pickDirection('up'); }}
           onPointerEnter={() => { document.body.style.cursor = 'pointer'; setHoveredButton('up'); }}
           onPointerLeave={() => { document.body.style.cursor = 'default'; setHoveredButton(null); }}
         >
@@ -864,7 +865,7 @@ export default function RegretRecyclingStation({
       <group position={[upperHousingCenterX, upperHousingPosY, upperHousingCenterZ]} renderOrder={12}>
         <mesh
           position={[0, upperHousingH / 2 - 0.02, -(upperHousingD / 2 - 0.02) - 0.012]}
-          onPointerDown={(e) => { e.stopPropagation(); pickDirection('up'); }}
+          onPointerDown={(e) => { if (isArrange()) return; e.stopPropagation(); pickDirection('up'); }}
           onPointerEnter={() => { document.body.style.cursor = 'pointer'; setHoveredButton('up'); }}
           onPointerLeave={() => { document.body.style.cursor = 'default'; setHoveredButton(null); }}
         >
@@ -881,7 +882,7 @@ export default function RegretRecyclingStation({
         </mesh>
         <mesh
           position={[0, upperHousingH / 2 - 0.02, (upperHousingD / 2 - 0.02) + 0.012]}
-          onPointerDown={(e) => { e.stopPropagation(); pickDirection('down'); }}
+          onPointerDown={(e) => { if (isArrange()) return; e.stopPropagation(); pickDirection('down'); }}
           onPointerEnter={() => { document.body.style.cursor = 'pointer'; setHoveredButton('down'); }}
           onPointerLeave={() => { document.body.style.cursor = 'default'; setHoveredButton(null); }}
         >

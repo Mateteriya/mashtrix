@@ -32,8 +32,10 @@ export default function Saturn({
 
   // Размеры
   const planetRadius = 0.5 * scale;
-  const ringInnerRadius = planetRadius * (lilac ? 1.28 : 1.35);
-  const ringOuterRadius = planetRadius * (lilac ? 2.62 : 2.2);
+  const ringInnerRadius = planetRadius * (lilac ? 1.42 : 1.35);
+  const ringOuterRadius = planetRadius * (lilac ? 2.38 : 2.2);
+  const innerRim = lilac ? planetRadius * 1.28 : ringInnerRadius * 0.85;
+  const outerRim = lilac ? planetRadius * 2.54 : ringOuterRadius * 1.1;
   const ringThickness = 0.02 * scale;
 
   // Анимация вращения
@@ -197,7 +199,7 @@ export default function Saturn({
 
         {/* Внутреннее кольцо (более темное) - отодвинуто дальше от планеты */}
         <mesh rotation={[Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[ringInnerRadius * 0.85, ringInnerRadius, 64]} />
+          <ringGeometry args={[innerRim, ringInnerRadius, 64]} />
           <meshStandardMaterial
             color={lilac ? "#3a18ff" : "#b8956a"}
             emissive={lilac ? "#3a18ff" : glowColor}
@@ -211,7 +213,7 @@ export default function Saturn({
 
         {/* Внешнее тонкое кольцо */}
         <mesh rotation={[Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[ringOuterRadius, ringOuterRadius * 1.1, 64]} />
+          <ringGeometry args={[ringOuterRadius, outerRim, 64]} />
           <meshStandardMaterial
             color={lilac ? "#4a22ff" : ringColor}
             emissive={lilac ? "#4a22ff" : glowColor}
