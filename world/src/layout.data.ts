@@ -3,15 +3,15 @@ import type { LayoutId, OverlayPose, Pose, StarPose } from "./layout";
 
 export const SAVED_LAYOUT: Record<LayoutId, Pose> = {
   "lighthouse": { x: -4.119, y: 0, z: -5.1252, scale: 0.93, yaw: 0 },
-  "observatory": { x: 2.09, y: 0, z: -2.63, scale: 0.88, yaw: 0 },
-  "station": { x: 8.5405, y: 0, z: 7.3842, scale: 1.06, yaw: 0 },
-  "calm": { x: 2.7729, y: 0, z: 8.7089, scale: 0.8344, yaw: -2.168 },
-  "core": { x: -8.4671, y: 0, z: -1.0792, scale: 0.88, yaw: 1.424 },
-  "library": { x: 9.9762, y: 0, z: 2.3722, scale: 0.96, yaw: -2.512 },
-  "lab": { x: -4.2528, y: 0, z: 7.0281, scale: 1.07, yaw: 2.128 },
-  "note": { x: 1.0172, y: 0, z: 2.5749, scale: 1.28, yaw: 0 },
+  "observatory": { x: 0.6814, y: 0, z: -4.4862, scale: 0.88, yaw: 0 },
+  "station": { x: 9.8859, y: 0, z: 7.3682, scale: 1.06, yaw: 0 },
+  "calm": { x: 3.4557, y: 0, z: 8.7992, scale: 0.8344, yaw: -2.24 },
+  "core": { x: -8.2002, y: 0, z: -2.6522, scale: 0.88, yaw: 1.424 },
+  "library": { x: 8.2363, y: 0, z: -0.3233, scale: 0.96, yaw: -2.512 },
+  "lab": { x: -5.3308, y: 0, z: 5.8115, scale: 1.07, yaw: 2.128 },
+  "note": { x: 0.2075, y: 0, z: 2.326, scale: 1.28, yaw: 0 },
   "plate": { x: 4.6899, y: 0, z: 4.1624, scale: 1.36, yaw: -0.28 },
-  "saturn": { x: 2.56, y: 5.12, z: -16.15, scale: 5.95, yaw: 0 },
+  "saturn": { x: 0.918, y: 5.12, z: -21.0505, scale: 3.3484, yaw: 0 },
   "planet": { x: 32, y: 6, z: -48, scale: 3, yaw: 0 },
 };
 
@@ -25,13 +25,13 @@ export const SAVED_OVERLAYS: Record<string, OverlayPose> = {
 /** Сдвиги звёзд в долях экрана и их масштаб, по хранилищам созвездий. */
 export const SAVED_STARS: Record<string, Record<string, StarPose>> = {
   "mashter.stars.v6": {
-    "Cosmos of Hopes": { x: -0.0233, y: -0.069, scale: 1 },
-    "SpySelf": { x: -0.0287, y: 0.2057, scale: 1 },
-    "Мини-игры": { x: -0.0167, y: 0.2855, scale: 1 },
-    "Музыкальный редактор": { x: 0, y: -0.0128, scale: 1 },
-    "Up&Down": { x: -0.0389, y: -0.1849, scale: 1 },
-    "ProText": { x: 0.0001, y: -0.0668, scale: 1 },
-    "Mult-terra": { x: 0.0247, y: 0.0313, scale: 1 },
-    "wantom": { x: 0.0054, y: 0.0358, scale: 1 },
+    "Cosmos of Hopes": { x: 0.03, y: -0.0297, scale: 1 },
+    "SpySelf": { x: -0.0161, y: -0.2727, scale: 1 },
+    "Мини-игры": { x: -0.0166, y: 0.2331, scale: 1 },
+    "Музыкальный редактор": { x: -0.0031, y: -0.0813, scale: 1 },
+    "Up&Down": { x: -0.0465, y: -0.202, scale: 1 },
+    "ProText": { x: 0.0257, y: -0.091, scale: 1 },
+    "Mult-terra": { x: 0.0894, y: -0.0242, scale: 1 },
+    "wantom": { x: 0.0219, y: 0.0025, scale: 1 },
   },
 };

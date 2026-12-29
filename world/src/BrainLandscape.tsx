@@ -9,6 +9,8 @@ import { WAKE } from "./wake";
 export const BRAIN_TOP = 2.42;
 /** Насколько ландшафт выше прежних плоских островков. */
 export const LAND_LIFT = BRAIN_TOP - 0.28;
+/** Вода у самых площадок: здания стоят на поверхности, а не парят над ней. */
+export const WATER_Y = BRAIN_TOP - 0.04;
 
 export const RX = 12.2;
 export const RZ = 9.6;

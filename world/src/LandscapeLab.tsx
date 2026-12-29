@@ -11,7 +11,7 @@ import DataCore from "./buildings/DataCore";
 import SkillsLibrary from "./buildings/SkillsLibrary";
 import PrototypingLab from "./buildings/PrototypingLab";
 import Saturn from "./buildings/Saturn";
-import { BrainLandscape, BRAIN_TOP } from "./BrainLandscape";
+import { BrainLandscape, BRAIN_TOP, WATER_Y } from "./BrainLandscape";
 import { GlowLandscape } from "./GlowLandscape";
 import { getPose, type LayoutId } from "./layout";
 import { forceWake, WAKE } from "./wake";
@@ -71,7 +71,7 @@ function Lab() {
         <directionalLight position={[0.5, 13, -12]} intensity={1.35} color="#efe6ff" />
         <pointLight position={[0, 6, 4]} intensity={18} distance={30} color="#ff9ad5" />
         <Stars radius={90} depth={40} count={3000} factor={4} saturation={0.6} fade speed={0.6} />
-        <mesh rotation-x={-Math.PI / 2}>
+        <mesh rotation-x={-Math.PI / 2} position-y={glow ? WATER_Y : 0}>
           <planeGeometry args={[220, 220]} />
           <meshStandardMaterial color="#1b1146" metalness={0.6} roughness={0.3} />
         </mesh>

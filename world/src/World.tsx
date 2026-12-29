@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Html, MeshReflectorMaterial, Stars, useScroll } from "@react-three/drei";
@@ -13,7 +13,8 @@ import PurplePlanet from "./buildings/PurplePlanet";
 import DataCore from "./buildings/DataCore";
 import SkillsLibrary from "./buildings/SkillsLibrary";
 import PrototypingLab from "./buildings/PrototypingLab";
-import { BrainLandscape, BRAIN_TOP, LAND_LIFT, brainSurfaceY, syncPads } from "./BrainLandscape";
+import { BRAIN_TOP, LAND_LIFT, WATER_Y, brainRadius, syncPads } from "./BrainLandscape";
+import { GlowLandscape } from "./GlowLandscape";
 import { MiniWorld } from "./MiniWorld";
 import { Movable } from "./Arrange";
 import { getPose, isArrange, useLayoutVersion, type LayoutId } from "./layout";
@@ -682,7 +683,7 @@ function pathLayoutStamp(time: number) {
 function islandPoint(x: number, z: number, towardX: number, towardZ: number) {
   let px = x;
   let pz = z;
-  for (let i = 0; i < 8 && brainSurfaceY(px, pz) < BRAIN_TOP - 0.35; i++) {
+  for (let i = 0; i < 8 && brainRadius(px, pz) > 0.96; i++) {
     px += (towardX - px) * 0.28;
     pz += (towardZ - pz) * 0.28;
   }
@@ -1074,11 +1075,62 @@ function useWaterMaps() {
   }, []);
 }
 
+const WATER_REFLECT = "diffuseColor.rgb = diffuseColor.rgb * ((1.0 - min(1.0, mirror)) + newMerge.rgb * mixStrength);";
+const WATER_TINT = `
+      vec3 refl = newMerge.rgb * mixStrength;
+      float peak = max(refl.r, max(refl.g, refl.b));
+      float low = min(refl.r, min(refl.g, refl.b));
+      float sat = peak > 0.001 ? (peak - low) / peak : 0.0;
+      float pale = (1.0 - smoothstep(0.04, 0.55, sat)) * smoothstep(0.08, 0.35, peak);
+      float luma = dot(refl, vec3(0.2126, 0.7152, 0.0722));
+      float hot = smoothstep(0.32, 0.85, luma);
+      float glare = max(pale, hot);
+      vec3 lilac = vec3(0.62, 0.38, 1.0);
+      vec3 violet = vec3(0.40, 0.24, 1.0);
+      vec3 blue = vec3(0.26, 0.44, 1.0);
+      vec3 hue = mix(blue, mix(violet, lilac, 0.55), 0.62);
+      vec3 tinted = hue * (min(luma, 0.46) / max(dot(hue, vec3(0.2126, 0.7152, 0.0722)), 0.001));
+      refl = mix(refl, tinted, glare);
+      diffuseColor.rgb = diffuseColor.rgb * ((1.0 - min(1.0, mirror)) + refl);
+      float dPeak = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
+      float dLow = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
+      float dSat = dPeak > 0.001 ? (dPeak - dLow) / dPeak : 0.0;
+      float dPale = (1.0 - smoothstep(0.05, 0.42, dSat)) * smoothstep(0.12, 0.38, dPeak);
+      diffuseColor.rgb = mix(diffuseColor.rgb, hue * dPeak, dPale * 0.92);
+`;
+
+const WATER_PALE = `
+      {
+        float peak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
+        float low = min(outgoingLight.r, min(outgoingLight.g, outgoingLight.b));
+        float sat = peak > 0.001 ? (peak - low) / peak : 0.0;
+        float pale = (1.0 - smoothstep(0.04, 0.7, sat)) * smoothstep(0.08, 0.28, peak);
+        float hot = smoothstep(0.22, 0.55, peak) * (1.0 - smoothstep(0.5, 0.9, sat));
+        float glare = max(pale, hot);
+        vec3 hue = vec3(0.46, 0.32, 1.0);
+        outgoingLight = mix(outgoingLight, hue * min(peak, 0.52), glare * 0.88);
+      }
+      #include <opaque_fragment>
+`;
+
 function Ocean({ cheap }: { cheap: boolean }) {
   const { normalMap, heightMap } = useWaterMaps();
   const normalScale = useMemo(() => new THREE.Vector2(0.28, 0.28), []);
   const plain = useRef<THREE.MeshStandardMaterial>(null);
-  const water = useMemo(() => new THREE.Color("#1b1146"), []);
+  const reflector = useRef<ComponentRef<typeof MeshReflectorMaterial>>(null);
+  const water = useMemo(() => new THREE.Color("#16123c"), []);
+  useLayoutEffect(() => {
+    const mat = reflector.current;
+    if (!mat) return;
+    const base = mat.onBeforeCompile.bind(mat) as (shader: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) => void;
+    mat.onBeforeCompile = ((shader: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) => {
+      base(shader, renderer);
+      shader.fragmentShader = shader.fragmentShader.replace(WATER_REFLECT, WATER_TINT);
+      shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", WATER_PALE);
+    }) as typeof mat.onBeforeCompile;
+    mat.customProgramCacheKey = () => "island-water-tint-12";
+    mat.needsUpdate = true;
+  }, [cheap]);
   useFrame((_, dt) => {
     plain.current?.color.copy(water).multiplyScalar(0.25 + 0.75 * WAKE.light);
     normalMap.offset.x += dt * 0.012;
@@ -1089,67 +1141,35 @@ function Ocean({ cheap }: { cheap: boolean }) {
   return (
     <>
       {cheap ? (
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]} scale={inVista() ? 1 / Math.min(1, getPose("calm").scale) : 1}>
+      <mesh rotation-x={-Math.PI / 2} position={[0, WATER_Y, 0]} scale={inVista() ? 1 / Math.min(1, getPose("calm").scale) : 1}>
         <planeGeometry args={[220, 220]} />
-        <meshStandardMaterial ref={plain} color="#1b1146" metalness={0.6} roughness={0.3} normalMap={normalMap} normalScale={normalScale} />
+        <meshStandardMaterial ref={plain} color="#16123c" metalness={0} roughness={1} normalMap={normalMap} normalScale={normalScale} />
       </mesh>
       ) : (
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]}>
+      <mesh rotation-x={-Math.PI / 2} position={[0, WATER_Y, 0]}>
         <planeGeometry args={[220, 220]} />
         <MeshReflectorMaterial
-          blur={[300, 90]}
+          ref={reflector}
+          blur={[42, 16]}
           resolution={512}
-          mixBlur={0.8}
+          mixBlur={0.38}
           mixStrength={7}
           mixContrast={1.2}
-          roughness={0.34}
+          roughness={1}
           depthScale={1.1}
           minDepthThreshold={0.4}
           maxDepthThreshold={1.4}
-          color="#150d3a"
-          metalness={0.7}
-          mirror={1}
+          color="#171240"
+          metalness={0}
+          mirror={0.58}
           normalMap={normalMap}
           normalScale={normalScale}
           distortionMap={heightMap}
-          distortion={0.35}
+          distortion={0.18}
         />
       </mesh>
       )}
     </>
-  );
-}
-
-function ShoreRipples({ id, radius, color }: { id: LayoutId; radius: number; color: string | string[] }) {
-  const group = useRef<THREE.Group>(null);
-  const rings = useRef<(THREE.Mesh | null)[]>([]);
-  const offset = useMemo(() => Math.random(), []);
-  const palette = Array.isArray(color) ? color : [color, color, color];
-  useFrame(({ clock }) => {
-    const pose = scenePose(id);
-    if (group.current) group.current.visible = WAKE.links > 0.02;
-    if (WAKE.links <= 0.02) return;
-    if (group.current) {
-      const y = GROUND_WAVE.has(id) ? BRAIN_TOP + 0.05 : 0.04;
-      group.current.position.set(pose.x, y, pose.z);
-    }
-    rings.current.forEach((m, i) => {
-      if (!m) return;
-      const t = (clock.elapsedTime * 0.16 + offset + i / 3) % 1;
-      const s = 1 + t * 0.58;
-      m.scale.set(s, s, 1);
-      (m.material as THREE.MeshBasicMaterial).opacity = Math.sin(t * Math.PI) * (id === "lab" ? 1 : id === "station" ? 0.88 : 0.62) * (1 - t * 0.18) * WAKE.links * (0.6 + 0.4 * WAKE.glow);
-    });
-  });
-  return (
-    <group ref={group} rotation-x={-Math.PI / 2}>
-      {[0, 1, 2].map((i) => (
-        <mesh key={i} ref={(m) => { rings.current[i] = m; }}>
-          <ringGeometry args={[radius * 1.05, radius * (id === "lab" ? 1.16 : 1.12), 96]} />
-          <meshBasicMaterial color={palette[i % palette.length]} transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped />
-        </mesh>
-      ))}
-    </group>
   );
 }
 
@@ -1177,20 +1197,6 @@ function Place({ id, label, active, children, at, hideLabel = false, visible = t
     </group>
   );
 }
-
-const GROUND_WAVE = new Set<LayoutId>(["lighthouse", "observatory", "station", "calm", "core", "library", "lab", "note", "plate"]);
-
-const WAVES: { id: LayoutId; radius: number; rim: string | string[] }[] = [
-  { id: "lighthouse", radius: 2.1, rim: "#2f6dff" },
-  { id: "observatory", radius: 2.6, rim: "#6a32ff" },
-  { id: "station", radius: 2.3, rim: "#ff1f9a" },
-  { id: "calm", radius: 2.7, rim: "#8a4dff" },
-  { id: "core", radius: 2.2, rim: "#00d4ff" },
-  { id: "library", radius: 2.2, rim: "#4db7ff" },
-  { id: "lab", radius: 2.1, rim: ["#4ade80", "#3d6cff", "#b44dff"] },
-  { id: "note", radius: 0.72, rim: "#d4a0ff" },
-  { id: "plate", radius: 1.05, rim: "#3b1dff" },
-];
 
 const LIFT = SECTIONS.find((s) => s.lift)?.lift;
 
@@ -1490,15 +1496,10 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
       </group>
 
       <Ocean cheap={deep || !on(2)} />
-      {on(1) && <SoftSparkles count={90} scale={[34, 0.25, 34]} position={[0, 0.08, 0]} size={1.6} speed={0.25} opacity={0.7} color="#bfe9ff" />}
+      {on(1) && <SoftSparkles count={90} scale={[34, 0.25, 34]} position={[0, WATER_Y + 0.02, 0]} size={1.6} speed={0.25} opacity={0.7} color="#8d7cff" />}
 
-      <BrainLandscape rich={on(2)} vista={deep} />
-      {on(0) && <SoftSparkles count={320} scale={[22, 3.8, 18]} position={[0, BRAIN_TOP + 0.85, 0]} size={4.2} speed={0.16} opacity={0.62} color="#e4d8ff" />}
-      {on(1) && <SoftSparkles count={140} scale={[17, 2.6, 14]} position={[0, BRAIN_TOP + 0.4, 0]} size={6.2} speed={0.09} opacity={0.34} color="#8aecff" />}
+      <GlowLandscape waves={on(1)} rich={on(2)} vista={deep} />
       <WakeGuide />
-      {WAVES.map((wave) => (
-        <ShoreRipples key={wave.id} id={wave.id} radius={wave.radius} color={wave.rim} />
-      ))}
 
       <group>
         {LINKS.map((link) => (

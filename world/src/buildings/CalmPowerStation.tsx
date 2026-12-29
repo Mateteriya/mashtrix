@@ -6,7 +6,9 @@ import * as THREE from 'three';
 import { PanelGlyph, type GlyphKind } from '../PanelGlyphs';
 import { SWAY, SWAY_AMP, swayAt } from '../swayState';
 import { playCue } from '../audio/cues';
-import { getPose } from '../layout';
+import { getPose, useLayoutVersion } from '../layout';
+import { BRAIN_TOP, WATER_Y } from '../BrainLandscape';
+import { makePadFade } from '../padFade';
 
 // ——— Ручей ———
 const STREAM_WIDTH = 0.95;
@@ -14,15 +16,15 @@ const STREAM_BAND_INNER_MARGIN = 0.05;
 const STREAM_BAND_OUTER_MARGIN = 0.22;
 const STREAM_CYCLE_DURATION = 12;
 const STREAM_COLORS = [
-  0x6b9ed4, 0x7eb0e0, 0x8ec4e8, 0x8b7ec8, 0x88a8d0, 0x6b9ed4,
+  0x1a2454, 0x222c62, 0x283470, 0x2a2864, 0x20305c, 0x1a2454,
 ];
 
 // ——— Волны от углов ———
 const RIPPLE_TIER_COUNT = 4; // Уменьшено для производительности (было 6)
 const RIPPLE_RING_COUNT = 4 * RIPPLE_TIER_COUNT; // 16 (было 24)
-const RIPPLE_COLOR_START = 0x2d4a70;
-const RIPPLE_COLOR_END = 0x8ec8f0;
-const RIPPLE_COLOR_END_TIER1 = 0x6aa0d8;
+const RIPPLE_COLOR_START = 0x1a284c;
+const RIPPLE_COLOR_END = 0x4a68a4;
+const RIPPLE_COLOR_END_TIER1 = 0x3c5894;
 const RIPPLE_COLOR_END_BY_TIER: number[] = [
   RIPPLE_COLOR_END,           // 0 — большой
   RIPPLE_COLOR_END_TIER1,     // 1 — средний
@@ -94,7 +96,7 @@ const GLINT_RIPPLE_OPACITY_MIN = 0.04;
 const GLINT_RIPPLE_OPACITY_MAX = 0.18;
 const GLINT_RIPPLE2_OPACITY_MIN = 0.012;
 const GLINT_RIPPLE2_OPACITY_MAX = 0.065;
-const GLINT_RIPPLE_COLOR = 0x7eb0e0;
+const GLINT_RIPPLE_COLOR = 0x3c5894;
 const GLINT_PULSE_SPEED = 1.1;
 const GLINT_DRIFT_AMOUNT = 0.028;
 const GLINT_DRIFT_SPEED = 0.58;
@@ -646,12 +648,16 @@ export default function CalmPowerStation({
   // Ножки здания при нижней точке парения касаются воды под фундаментом.
   const GRID_OFFSET = 0.015;
   const streamY = -baseHeight / 2 + GRID_OFFSET;
+  const lakeLift = -0.003;
   const streamUnderY = -baseHeight / 2 + 0.014;
   const streamUnderThickness = 0.006;
   const floatMinGap = 0.002;
   const foundationCenterY = -baseHeight / 2 + foundationHeight / 2;
   const footBottomLocal = foundationCenterY - foundationHeight / 2 - 0.09 / 12 - 0.09 / 12;
   const groupY = position[1];
+  useLayoutVersion();
+  const shoreLocal = position[1] + streamY - 0.003;
+  const waterDrop = (WATER_Y + 0.04 - BRAIN_TOP) / getPose('calm').scale - shoreLocal;
   const floatBaseY = streamUnderY - footBottomLocal + floatAmplitude - 0.01;
 
   const buildingCenterY =
@@ -1782,7 +1788,7 @@ export default function CalmPowerStation({
 
   // Центры волн — чётко под углами здания
   const cornerPositions = useMemo<[number, number, number][]>(() => {
-    const y = streamY + 0.002;
+    const y = streamY + lakeLift + 0.002;
     const hw = baseWidth / 2;
     const hd = baseDepth / 2;
     return [
@@ -1791,7 +1797,7 @@ export default function CalmPowerStation({
       [-hw, y, -hd],
       [hw, y, -hd],
     ];
-  }, [streamY, baseWidth, baseDepth]);
+  }, [streamY, lakeLift, baseWidth, baseDepth]);
 
   // Волны — только ref, без React state (state не успевает за useFrame)
   const RIPPLE_THICK_STEPS = 2; // Уменьшено для производительности
@@ -2188,8 +2194,10 @@ export default function CalmPowerStation({
     return geom;
   }, [streamOuterSmoothBoundary]);
 
-  const shoreColor = new THREE.Color(0x90c078);
-  const shoreEdgeFillColor = new THREE.Color(0xc4a35a); // песок/жёлто-бежевый
+  const shoreOuter = Math.max(reservoirOuterHalfW, reservoirOuterHalfD) + SHORE_WIDTH + 0.32;
+  const shoreInner = Math.min(reservoirOuterHalfW, reservoirOuterHalfD);
+  const shoreMat = useMemo(() => makePadFade('#2c2158', shoreInner, shoreOuter, 0.4, 0.06), [shoreInner, shoreOuter]);
+  const shoreEdgeMat = useMemo(() => makePadFade('#3a2c6e', shoreInner * 0.82, shoreOuter, 0.32, 0.05), [shoreInner, shoreOuter]);
   const palmLeafColor = new THREE.Color(0x2d5a27);
 
   // Очистка кэша геометрий при размонтировании
@@ -2417,7 +2425,7 @@ export default function CalmPowerStation({
       GLINT_RIPPLE2_OPACITY_MIN +
       (GLINT_RIPPLE2_OPACITY_MAX - GLINT_RIPPLE2_OPACITY_MIN) * pulse;
 
-    const glintY = streamY + 0.005;
+    const glintY = streamY + lakeLift + 0.005;
     const timeSinceImpact = time - lastImpactTimeRef.current;
     const inReaction =
       timeSinceImpact >= 0 &&
@@ -2565,55 +2573,55 @@ export default function CalmPowerStation({
   });
 
   return (
-    <group ref={groupRef} position={[position[0], position[1], position[2]]}>
+    <group ref={groupRef} position={[position[0], position[1] + waterDrop, position[2]]}>
       {/* Многослойное дно ручья — на сетке, с минимальными отступами друг от друга */}
       
       {/* Слой 1 (самый нижний) — земля/грунт, НЕПРОЗРАЧНЫЙ */}
-      <mesh position={[0, streamY - 0.004, 0]} geometry={streamBottomGeometry} renderOrder={-4}>
+      <mesh position={[0, streamY + lakeLift - 0.004, 0]} geometry={streamBottomGeometry} renderOrder={-4}>
         <meshBasicMaterial
-          color={0x5a4d42}
+          color={0x12102a}
           side={THREE.DoubleSide}
           depthWrite={true}
         />
       </mesh>
 
       {/* Слой 2 — глубокая синяя вода */}
-      <mesh position={[0, streamY - 0.003, 0]} geometry={streamBottomGeometry} renderOrder={-3}>
+      <mesh position={[0, streamY + lakeLift - 0.003, 0]} geometry={streamBottomGeometry} renderOrder={-3}>
         <meshBasicMaterial
-          color={0x3a6a9a}
+          color={0x16143a}
           side={THREE.DoubleSide}
           depthWrite={true}
         />
       </mesh>
 
       {/* Слой 3 — средняя глубина */}
-      <mesh position={[0, streamY - 0.002, 0]} geometry={streamBottomGeometry} renderOrder={-2}>
+      <mesh position={[0, streamY + lakeLift - 0.002, 0]} geometry={streamBottomGeometry} renderOrder={-2}>
         <meshBasicMaterial
-          color={0x5a8ac0}
+          color={0x14102e}
           side={THREE.DoubleSide}
           depthWrite={true}
         />
       </mesh>
 
       {/* Слой 4 — мелкая вода */}
-      <mesh position={[0, streamY - 0.001, 0]} geometry={streamBottomGeometry} renderOrder={-1}>
+      <mesh position={[0, streamY + lakeLift - 0.001, 0]} geometry={streamBottomGeometry} renderOrder={-1}>
         <meshBasicMaterial
-          color={0x7aa8d8}
+          color={0x1a1840}
           side={THREE.DoubleSide}
           depthWrite={true}
         />
       </mesh>
 
       {/* Ручей — верхний слой воды, полупрозрачный */}
-      <mesh ref={streamMeshRef} position={[0, streamY, 0]} geometry={streamGeometry} renderOrder={0}>
+      <mesh ref={streamMeshRef} position={[0, streamY + lakeLift, 0]} geometry={streamGeometry} renderOrder={2}>
         <meshStandardMaterial
           color={STREAM_COLORS[0]}
-          emissive={new THREE.Color(STREAM_COLORS[0]).multiplyScalar(0.25)}
+          emissive={new THREE.Color(STREAM_COLORS[0]).multiplyScalar(0.18)}
           transparent
-          opacity={0.92}
+          opacity={0.94}
           depthWrite={true}
-          roughness={0.18}
-          metalness={0.72}
+          roughness={0.36}
+          metalness={0.22}
           side={THREE.DoubleSide}
         />
       </mesh>
@@ -2635,13 +2643,13 @@ export default function CalmPowerStation({
       </mesh>
 
       {/* Полоса песок/берег между границей ручья и внутренней границей берега — убирает чёрный зазор */}
-      <mesh position={[0, streamY - 0.002, 0]} geometry={shoreEdgeFillGeometry} renderOrder={0}>
-        <meshLambertMaterial color={shoreEdgeFillColor} side={THREE.DoubleSide} />
+      <mesh position={[0, streamY - 0.002, 0]} geometry={shoreEdgeFillGeometry} renderOrder={1}>
+        <primitive object={shoreEdgeMat} attach="material" />
       </mesh>
 
       {/* Берег резервуара — рамка вокруг воды/газа («сад»), чуть ниже ручья чтобы не мельтешить */}
-      <mesh position={[0, streamY - 0.003, 0]} geometry={shoreGeometry} renderOrder={0}>
-        <meshLambertMaterial color={shoreColor} side={THREE.DoubleSide} />
+      <mesh position={[0, streamY - 0.003, 0]} geometry={shoreGeometry} renderOrder={1}>
+        <primitive object={shoreMat} attach="material" />
       </mesh>
 
       {/* Пальмы на берегу (2 шт.) — разные высота, ориентация, густота кроны */}

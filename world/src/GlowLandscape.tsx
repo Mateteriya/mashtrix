@@ -1,8 +1,10 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
-import { BRAIN_TOP, brainRadius, foldShell, gyri, makeDust, makeLandscape, makeRim, makeRimGlow, RX, RZ } from "./BrainLandscape";
-import { getPose, type LayoutId } from "./layout";
+import { BRAIN_TOP, WATER_Y, brainRadius, makeRim, makeRimGlow, RX, RZ } from "./BrainLandscape";
+import { GROUND_IDS, useLayoutVersion, type LayoutId } from "./layout";
+import { HOUSE_HOME_X, HOUSE_HOME_Z, sceneLayout, scenePose } from "./vista";
+import { WAKE } from "./wake";
 
 const SOURCES: { id: LayoutId; radius: number; color: string }[] = [
   { id: "lighthouse", radius: 2.1, color: "#2f6dff" },
@@ -17,61 +19,69 @@ const SOURCES: { id: LayoutId; radius: number; color: string }[] = [
 ];
 
 const vertex = /* glsl */ `
-  attribute float ridge;
   attribute float edge;
   varying vec3 vPos;
   varying vec3 vN;
   varying vec3 vV;
-  varying float vRidge;
   varying float vEdge;
   void main() {
     vec4 w = modelMatrix * vec4(position, 1.0);
     vPos = position;
     vN = normalize(mat3(modelMatrix) * normal);
     vV = cameraPosition - w.xyz;
-    vRidge = ridge;
     vEdge = edge;
     gl_Position = projectionMatrix * viewMatrix * w;
   }`;
 
 const surface = /* glsl */ `
-  #define N ${SOURCES.length}
   uniform float uTime;
-  uniform float uWaves;
-  uniform vec3 uSrc[N];
-  uniform vec3 uCol[N];
+  uniform float uLight;
+  uniform float uGlow;
   varying vec3 vPos;
   varying vec3 vN;
   varying vec3 vV;
-  varying float vRidge;
   varying float vEdge;
 
   void main() {
     vec3 n = normalize(vN);
     vec3 v = normalize(vV);
-    float fres = pow(1.0 - clamp(abs(dot(n, v)), 0.0, 1.0), 2.2);
+    float fres = pow(1.0 - clamp(abs(dot(n, v)), 0.0, 1.0), 2.4);
     vec2 p = vPos.xz;
 
-    // Iridescent glass: the hue drifts with the view angle and slowly over time.
-    float shift = fres * 1.4 + p.x * 0.05 + p.y * 0.04 + uTime * 0.05;
-    vec3 iris = 0.5 + 0.5 * cos(6.2831 * (shift + vec3(0.62, 0.48, 0.3)));
-    iris = mix(vec3(0.35, 0.2, 0.9), iris, 0.45);
+    // Dark liquid mist: hue shifts stay at the same depth, without lifting the surface.
+    float wash = sin(p.x * 0.26 - p.y * 0.17 + uTime * 0.07) * 0.5 + 0.5;
+    float band = sin(p.x * 0.14 + p.y * 0.24 - uTime * 0.05) * 0.5 + 0.5;
+    float ripple = sin(p.x * 0.55 + p.y * 0.4 + uTime * 0.35) * sin(p.y * 0.48 - uTime * 0.22);
+    float veil = smoothstep(0.28, 0.72, wash * 0.5 + band * 0.5);
+    float lilacBand = smoothstep(0.58, 0.86, sin(p.x * 0.31 + p.y * 0.12 + uTime * 0.06) * 0.5 + 0.5);
+    float violetBand = smoothstep(0.55, 0.84, sin(-p.x * 0.18 + p.y * 0.29 - uTime * 0.05) * 0.5 + 0.5);
+    float blueBand = smoothstep(0.52, 0.82, sin(p.x * 0.21 - p.y * 0.27 + uTime * 0.04) * 0.5 + 0.5);
+    float cyanBand = smoothstep(0.62, 0.9, sin(-p.x * 0.25 + p.y * 0.19 - uTime * 0.045) * 0.5 + 0.5);
+    vec3 night = vec3(0.001, 0.001, 0.008);
+    vec3 indigo = vec3(0.006, 0.005, 0.032);
+    vec3 violet = vec3(0.020, 0.004, 0.040);
+    vec3 lilac = vec3(0.024, 0.010, 0.042);
+    vec3 blue = vec3(0.003, 0.012, 0.036);
+    vec3 cyan = vec3(0.002, 0.026, 0.028);
+    vec3 col = mix(night, indigo, 0.82);
+    col = mix(col, mix(indigo, violet, veil), 0.5);
+    col = mix(col, lilac, lilacBand * 0.78);
+    col = mix(col, violet, violetBand * 0.7);
+    col = mix(col, blue, blueBand * 0.74);
+    col = mix(col, cyan, cyanBand * 0.62);
+    col = mix(col, mix(blue, cyan, wash), max(ripple, 0.0) * 0.32);
+    col = mix(col, mix(violet, cyan, 0.35), fres * 0.14);
 
-    vec3 base = mix(vec3(0.02, 0.008, 0.06), vec3(0.1, 0.05, 0.26), vRidge);
-    vec3 col = base + iris * fres * 0.32;
+    float shore = smoothstep(0.78, 1.02, vEdge);
+    float fade = 1.0 - smoothstep(0.9, 1.03, vEdge);
+    col = mix(col, mix(violet, cyan, veil), shore * 0.28);
+    float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    col *= min(1.0, 0.024 / max(luma, 0.0001));
 
-    // Light running along the folds.
-    float flow = sin(p.x * 0.55 + p.y * 0.35 - uTime * 1.1) * 0.5 + 0.5;
-    float flow2 = sin(length(p) * 0.8 - uTime * 0.8) * 0.5 + 0.5;
-    float vein = smoothstep(0.6, 0.95, vRidge) * pow(flow * flow2, 2.0);
-    col += mix(vec3(0.2, 0.75, 1.0), vec3(0.85, 0.3, 1.0), flow) * vein * 0.7;
-
-    float alpha = 0.12 + fres * 0.22 + vRidge * 0.08 + vein * 0.25;
-
-    float shore = smoothstep(0.85, 1.02, vEdge);
-    col += vec3(0.45, 0.35, 1.0) * shore * 0.35;
-    alpha = clamp(alpha + shore * 0.12, 0.0, 0.85);
-    gl_FragColor = vec4(col, alpha);
+    float lit = 0.32 + 0.68 * uLight;
+    col *= lit * (0.72 + 0.28 * uGlow);
+    float alpha = (0.04 + fres * 0.03 + shore * 0.28) * fade * (0.55 + 0.45 * uLight);
+    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
@@ -89,11 +99,14 @@ const waveFrag = /* glsl */ `
     vec2 p = vXZ;
     float mask = texture2D(uMask, vUv).r;
     vec3 col = vec3(0.0);
-    // Waves from every building. Where two meet they bend away from each other and flash.
     if (uWaves > 0.01) {
       vec3 wave = vec3(0.0);
-      float sum = 0.0;
-      float hits = 0.0;
+      float a1 = 0.0;
+      float a2 = 0.0;
+      float ph1 = 0.0;
+      float ph2 = 0.0;
+      vec3 c1 = vec3(0.0);
+      vec3 c2 = vec3(0.0);
       for (int i = 0; i < N; i++) {
         float R = uSrc[i].z;
         float r = length(p - uSrc[i].xy) / R;
@@ -102,26 +115,53 @@ const waveFrag = /* glsl */ `
         float fade = 1.0;
         for (int j = 0; j < N; j++) {
           float o = length(p - uSrc[j].xy) / uSrc[j].z;
-          float near = j == i ? 0.0 : 1.0 - smoothstep(0.7, 1.5, o);
-          push = max(push, near * 0.06);
-          fade = min(fade, 1.0 - near * 0.5);
+          float near = j == i ? 0.0 : 1.0 - smoothstep(0.82, 1.58, o);
+          push = max(push, near * near * 0.12);
+          fade = min(fade, 1.0 - near * 0.28);
         }
         float rr = r + push;
         float ph = fract(uTime * 0.16 + float(i) * 0.137);
         float ring = 0.0;
+        float lead = 0.0;
         for (int k = 0; k < 3; k++) {
           float t = fract(ph + float(k) / 3.0);
           float at = 1.0 + t * 0.7;
-          float q = (rr - at) * 26.0;
-          ring += exp(-q * q) * sin(t * 3.1416);
+          float q = (rr - at) * 24.0;
+          float pulse = sin(t * 3.1416);
+          float amp = (exp(-q * q) + exp(-q * q * 0.18) * 0.22) * pulse;
+          ring += amp;
+          lead = max(lead, amp);
         }
         ring *= fade;
-        wave += uCol[i] * ring;
-        sum += ring;
-        hits += smoothstep(0.15, 0.5, ring);
+        lead *= fade;
+        vec3 add = uCol[i] * ring * 0.58;
+        wave = wave + add * (1.0 - clamp(wave, 0.0, 1.0));
+        if (lead > a1) {
+          a2 = a1; c2 = c1; ph2 = ph1;
+          a1 = lead; c1 = uCol[i]; ph1 = ph;
+        } else if (lead > a2) {
+          a2 = lead; c2 = uCol[i]; ph2 = ph;
+        }
       }
-      float meet = smoothstep(1.1, 1.8, hits);
-      col = (wave + vec3(1.0, 0.85, 1.0) * meet * 0.8) * uWaves * mask;
+      float meet = smoothstep(0.08, 0.32, a1) * smoothstep(0.08, 0.32, a2);
+      float beat = 0.5 + 0.5 * cos((ph1 - ph2) * 6.2831853);
+      vec3 blend = (c1 * a1 + c2 * a2) / max(a1 + a2, 0.001);
+      float blendPeak = max(blend.r, max(blend.g, blend.b));
+      if (blendPeak > 0.001) blend /= blendPeak;
+      vec3 reacted = blend * (0.28 + 0.08 * beat);
+      wave = mix(wave, reacted, meet * 0.88);
+      wave *= 1.0 - meet * 0.08;
+      float peak = max(wave.r, max(wave.g, wave.b));
+      float low = min(wave.r, min(wave.g, wave.b));
+      float sat = peak > 0.001 ? (peak - low) / peak : 0.0;
+      if (sat < 0.42 && peak > 0.06) {
+        vec3 chroma = wave / peak;
+        chroma = mix(vec3(dot(chroma, vec3(0.3333))), chroma, 1.45);
+        wave = max(chroma, 0.0) * peak;
+        peak = max(wave.r, max(wave.g, wave.b));
+      }
+      if (peak > 0.36) wave *= 0.36 / peak;
+      col = wave * uWaves * mask;
     }
 
     gl_FragColor = vec4(col, 1.0);
@@ -144,10 +184,10 @@ const shell = /* glsl */ `
   varying vec3 vN;
   varying vec3 vV;
   void main() {
-    float fres = pow(1.0 - clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0), 2.0);
-    float band = 0.5 + 0.5 * sin(vPos.y * 9.0 + vPos.x * 4.0 - uTime * 0.7);
-    vec3 col = uTint * (0.08 + fres * 0.6) + uTint * band * 0.04;
-    gl_FragColor = vec4(col, 0.12 + fres * 0.3);
+    float fres = pow(1.0 - clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0), 2.6);
+    float breath = 0.5 + 0.5 * sin(uTime * 0.35 + vPos.y * 1.4);
+    vec3 col = uTint * (0.03 + fres * 0.2) * (0.85 + breath * 0.15);
+    gl_FragColor = vec4(col, 0.04 + fres * 0.12);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
@@ -174,44 +214,120 @@ function shellMaterial(tint: string) {
   });
 }
 
-function dot() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 32;
-  const ctx = c.getContext("2d")!;
-  const g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
-  g.addColorStop(0, "rgba(255,255,255,1)");
-  g.addColorStop(1, "rgba(255,255,255,0)");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 32, 32);
-  return new THREE.CanvasTexture(c);
+function smoothstep(edge0: number, edge1: number, x: number) {
+  const t = THREE.MathUtils.clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
 }
 
-/** A light stand-in for the glass landscape: glowing edges, running light and waves that meet. */
-export function GlowLandscape({ waves = true }: { waves?: boolean }) {
-  const group = useRef<THREE.Group>(null);
-  const land = useMemo(() => {
-    const g = makeLandscape();
-    const p = g.attributes.position;
-    const ridge = new Float32Array(p.count);
-    const edge = new Float32Array(p.count);
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), z = p.getZ(i);
-      ridge[i] = THREE.MathUtils.clamp(gyri(x, z) * 0.9, 0, 1);
-      edge[i] = brainRadius(x, z);
+/** Flat mist sheet: brain outline only, no gyri relief. Pads stay level for the buildings. */
+function makeMist() {
+  const nx = 96;
+  const nz = 78;
+  const x0 = -RX * 1.18;
+  const z0 = -RZ * 1.22;
+  const x1 = RX * 1.18;
+  const z1 = RZ * 1.18;
+  const layout = sceneLayout();
+  const pads = [...GROUND_IDS].map((id) => {
+    const p = layout[id];
+    return [p.x, p.z] as const;
+  });
+  const positions: number[] = [];
+  const edges: number[] = [];
+  const indices: number[] = [];
+  const inside: boolean[] = [];
+  for (let iz = 0; iz <= nz; iz++) {
+    for (let ix = 0; ix <= nx; ix++) {
+      const x = x0 + ((x1 - x0) * ix) / nx;
+      const z = z0 + ((z1 - z0) * iz) / nz;
+      const d = brainRadius(x, z);
+      const onPad = pads.some(([px, pz]) => Math.hypot(x - px, z - pz) < 1.7);
+      const ok = d <= 1.02 || onPad;
+      inside.push(ok);
+      const shore = smoothstep(0.82, 1.04, d);
+      const y = ok ? BRAIN_TOP - shore * 0.18 : BRAIN_TOP - 1.4;
+      positions.push(x, y, z);
+      edges.push(d);
     }
-    g.setAttribute("ridge", new THREE.BufferAttribute(ridge, 1));
-    g.setAttribute("edge", new THREE.BufferAttribute(edge, 1));
-    return g;
-  }, []);
+  }
+  const stride = nx + 1;
+  for (let iz = 0; iz < nz; iz++) {
+    for (let ix = 0; ix < nx; ix++) {
+      const a = iz * stride + ix;
+      const b = a + 1;
+      const c = a + stride;
+      const e = c + 1;
+      if (inside[a] && inside[b] && inside[c] && inside[e]) indices.push(a, c, b, b, c, e);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("edge", new THREE.Float32BufferAttribute(edges, 1));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function makeStars(clearHouse = false) {
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const color = new THREE.Color();
+  for (let i = 0; i < 3600; i++) {
+    const x = (Math.random() - 0.5) * RX * 2.15;
+    const z = (Math.random() - 0.5) * RZ * 2.25;
+    if (brainRadius(x, z) > 1.02) continue;
+    if (clearHouse && Math.hypot(x - HOUSE_HOME_X, z - HOUSE_HOME_Z) < 3.2) continue;
+    positions.push(x, BRAIN_TOP + 0.04 + Math.random() * 1.7, z);
+    const glow = Math.random();
+    const tint = glow > 0.84 ? "#2ad8ff" : glow > 0.68 ? "#3d74ff" : glow > 0.52 ? "#5a46ff" : glow > 0.36 ? "#9a3dff" : glow > 0.2 ? "#1ecfc0" : "#c43dff";
+    color.set(tint);
+    color.multiplyScalar(0.7 + Math.random() * 0.16);
+    colors.push(color.r, color.g, color.b);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  return geo;
+}
+
+function liftRim(geo: THREE.BufferGeometry, y: number) {
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, y);
+  p.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function softShell(geo: THREE.BufferGeometry) {
+  const p = geo.attributes.position;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).normalize();
+    const fissure = Math.exp(-v.x * v.x * 10) * Math.max(0, v.y);
+    p.setXYZ(i, v.x * (1.04 - fissure * 0.04), v.y * 0.72 - fissure * 0.04, v.z * 0.98);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Gas-and-water island: flat mist, fine stars, glowing shore, waves that meet. */
+export function GlowLandscape({ waves = true, rich = true, vista = false }: { waves?: boolean; rich?: boolean; vista?: boolean }) {
+  const group = useRef<THREE.Group>(null);
+  const tick = useLayoutVersion();
+  const land = useMemo(() => makeMist(), [tick, vista]);
+  useEffect(() => () => land.dispose(), [land]);
   const material = useMemo(() => new THREE.ShaderMaterial({
     vertexShader: vertex,
     fragmentShader: surface,
     transparent: true,
     depthWrite: false,
+    depthTest: true,
     uniforms: {
       uTime: { value: 0 },
+      uLight: { value: 1 },
+      uGlow: { value: 1 },
       uWaves: { value: 1 },
-      uSrc: { value: SOURCES.map((s) => { const p = getPose(s.id); return new THREE.Vector3(p.x, p.z, s.radius); }) },
+      uSrc: { value: SOURCES.map((s) => { const p = scenePose(s.id); return new THREE.Vector3(p.x, p.z, s.radius); }) },
       uCol: { value: SOURCES.map((s) => new THREE.Color(s.color)) },
     },
   }), []);
@@ -227,7 +343,12 @@ export function GlowLandscape({ waves = true }: { waves?: boolean }) {
       for (let i = 0; i < S; i++) {
         const x = ((i + 0.5) / S - 0.5) * RX * 2.4;
         const z = (0.5 - (j + 0.5) / S) * RZ * 2.4;
-        const m = 1 - THREE.MathUtils.smoothstep(brainRadius(x, z), 0.85, 1.05);
+        const calm = scenePose("calm");
+        const station = scenePose("station");
+        const island = 1 - smoothstep(0.85, 1.05, brainRadius(x, z));
+        const onCalm = 1 - smoothstep(1.8, 2.8, Math.hypot(x - calm.x, z - calm.z));
+        const onStation = 1 - smoothstep(1.5, 2.4, Math.hypot(x - station.x, z - station.z));
+        const m = Math.max(island, onCalm, onStation);
         data[(j * S + i) * 4] = m * 255;
       }
     }
@@ -239,44 +360,62 @@ export function GlowLandscape({ waves = true }: { waves?: boolean }) {
       fragmentShader: waveFrag,
       transparent: true,
       depthWrite: false,
+      depthTest: true,
       blending: THREE.AdditiveBlending,
       uniforms: { ...material.uniforms, uMask: { value: mask } },
     });
-  }, [material]);
+  }, [material, tick]);
+  useEffect(() => () => waveMat.dispose(), [waveMat]);
   const shells = useMemo(() => [shellMaterial("#5a34d0"), shellMaterial("#6a3ad8"), shellMaterial("#4a2ab0")], []);
-  const cortex = useMemo(() => foldShell(new THREE.SphereGeometry(1, 84, 60)), []);
-  const cerebellum = useMemo(() => foldShell(new THREE.SphereGeometry(1, 48, 32), 1.7), []);
-  const dust = useMemo(() => makeDust(), []);
-  const dustDot = useMemo(dot, []);
-  const rim = useMemo(() => makeRim(), []);
-  const rimGlow = useMemo(() => makeRimGlow(), []);
+  const cortex = useMemo(() => softShell(new THREE.SphereGeometry(1, 48, 32)), []);
+  const cerebellum = useMemo(() => softShell(new THREE.SphereGeometry(1, 32, 22)), []);
+  const dust = useMemo(() => makeStars(false), []);
+  const vistaDust = useMemo(() => makeStars(true), []);
+  const dustMat = useRef<THREE.PointsMaterial>(null);
+  const rim = useMemo(() => liftRim(makeRim(), BRAIN_TOP + 0.02), []);
+  const rimGlow = useMemo(() => liftRim(makeRimGlow(), BRAIN_TOP + 0.01), []);
+  const rimMat = useRef<THREE.MeshBasicMaterial>(null);
+  const rimGlowMat = useRef<THREE.MeshBasicMaterial>(null);
 
   useFrame(({ clock }, dt) => {
     const t = clock.elapsedTime;
-    group.current?.scale.setScalar(1 + Math.sin(t * 0.45) * 0.006);
+    group.current?.scale.setScalar(1 + Math.sin(t * 0.45) * 0.004);
     material.uniforms.uTime.value = t;
+    material.uniforms.uLight.value = WAKE.light;
+    material.uniforms.uGlow.value = WAKE.glow;
+    const src = material.uniforms.uSrc.value as THREE.Vector3[];
+    for (let i = 0; i < SOURCES.length; i++) {
+      const p = scenePose(SOURCES[i].id);
+      src[i].set(p.x, p.z, SOURCES[i].radius);
+    }
+    if (dustMat.current) dustMat.current.opacity = (0.78 + Math.sin(t * 0.55) * 0.08) * (0.25 + 0.75 * WAKE.light);
+    if (rimMat.current) rimMat.current.opacity = 0.18 + 0.32 * WAKE.light;
+    if (rimGlowMat.current) rimGlowMat.current.opacity = 0.04 + 0.1 * WAKE.links;
     const w = material.uniforms.uWaves;
-    w.value += ((waves ? 1 : 0) - w.value) * (1 - Math.exp(-dt * 3));
+    const want = waves ? WAKE.links : 0;
+    w.value += (want - w.value) * (1 - Math.exp(-dt * 3));
     for (const s of shells) s.uniforms.uTime.value = t;
   });
 
   return (
     <group ref={group}>
-      <mesh geometry={cortex} material={shells[0]} position={[0, BRAIN_TOP - 3.55, -0.35]} scale={[RX * 1.08, 4.35, RZ * 1.06]} />
-      <mesh geometry={cerebellum} material={shells[1]} position={[0.15, BRAIN_TOP - 4.55, -RZ * 0.78]} scale={[3.3, 1.85, 2.35]} />
-      <mesh material={shells[2]} position={[0.2, BRAIN_TOP - 5.15, -RZ * 0.28]} rotation={[0.5, 0, 0]}>
-        <cylinderGeometry args={[0.7, 1.05, 2.4, 18]} />
+      {rich && <>
+      <mesh geometry={cortex} material={shells[0]} position={[0, BRAIN_TOP - 4.2, -0.35]} scale={[RX * 1.04, 3.6, RZ * 1.02]} />
+      <mesh geometry={cerebellum} material={shells[1]} position={[0.15, BRAIN_TOP - 4.45, -RZ * 0.78]} scale={[3.1, 1.55, 2.15]} />
+      <mesh material={shells[2]} position={[0.2, BRAIN_TOP - 5.05, -RZ * 0.28]} rotation={[0.5, 0, 0]}>
+        <cylinderGeometry args={[0.62, 0.95, 2.1, 16]} />
       </mesh>
-      <mesh geometry={land} material={material} renderOrder={1} />
-      <mesh geometry={waveGeo} material={waveMat} position-y={BRAIN_TOP + 0.05} renderOrder={2} raycast={() => null} />
-      <points geometry={dust} raycast={() => null}>
-        <pointsMaterial map={dustDot} vertexColors size={0.14} sizeAttenuation transparent opacity={0.8} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+      </>}
+      <mesh geometry={land} material={material} renderOrder={2} />
+      <mesh geometry={waveGeo} material={waveMat} position-y={WATER_Y + 0.042} renderOrder={4} raycast={() => null} />
+      <points geometry={vista ? vistaDust : dust} renderOrder={3} raycast={() => null}>
+        <pointsMaterial key={vista ? "vista" : "island"} ref={dustMat} vertexColors size={0.1} sizeAttenuation transparent opacity={0.9} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </points>
       <mesh geometry={rimGlow} raycast={() => null}>
-        <meshBasicMaterial color="#6d5ad6" transparent opacity={0.24} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+        <meshBasicMaterial ref={rimGlowMat} color="#6d5ad6" transparent opacity={0.14} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </mesh>
       <mesh geometry={rim} raycast={() => null}>
-        <meshBasicMaterial color="#9b86ff" transparent opacity={0.78} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial ref={rimMat} color="#6a58c4" transparent opacity={0.5} depthWrite={false} toneMapped={false} />
       </mesh>
     </group>
   );

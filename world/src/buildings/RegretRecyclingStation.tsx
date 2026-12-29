@@ -3,7 +3,10 @@
 import React, { useRef, useMemo, useState, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { isArrange } from '../layout';
+import { isArrange, useLayoutVersion } from '../layout';
+import { scenePose } from '../vista';
+import { BRAIN_TOP, WATER_Y } from '../BrainLandscape';
+import { makeYardFade } from '../padFade';
 
 // Текстура поверхности жижи — только градиент (без волн)
 function useSludgeSurfaceTexture() {
@@ -296,7 +299,7 @@ export default function RegretRecyclingStation({
   const wasteReservoirColor = new THREE.Color(0x8b3a3a);
   const usefulReservoirColor = new THREE.Color(0x48b878);
   const blueReservoirColor = new THREE.Color(0x3a6b9b);
-  const yardColor = new THREE.Color(0x6b7c6b); // приглушённый серо-зелёный (двор)
+  const yardColor = new THREE.Color(0x24184a);
 
   const baseWidth = 1.5;
   const baseHeight = 1.2 * level;
@@ -310,9 +313,13 @@ export default function RegretRecyclingStation({
   const yardAreaScale = Math.sqrt(1.5 * 1.3 * 1.3); // площадь двора в 1.5×1.3×1.3 раза
   const yardWidth = (baseWidth * 1.08 + 0.5) * yardAreaScale;
   const yardDepth = (baseDepth * 1.08 + 0.5) * yardAreaScale;
+  const yardMat = useMemo(() => makeYardFade('#2c2158', yardWidth / 2, yardDepth / 2, 0.38, 0.06), [yardWidth, yardDepth]);
   const yardHeight = 0.03;
   const yardCenterY = foundationCenterY - foundationHeight / 2 - yardHeight / 2;
   const liftAboveGrid = 0.053; // подъём двора и домика над сеткой (+0.02, чтобы пол внутри не просвечивала сетка)
+  useLayoutVersion();
+  const yardTopLocal = position[1] + liftAboveGrid + yardCenterY + yardHeight / 2;
+  const waterDrop = (WATER_Y + 0.04 - BRAIN_TOP) / scenePose('station').scale - yardTopLocal;
   const buildingCenterY =
     -baseHeight / 2 + foundationHeight + (baseHeight - foundationHeight) / 2;
   const roofCenterY =
@@ -543,7 +550,7 @@ export default function RegretRecyclingStation({
   });
 
   return (
-    <group ref={groupRef} position={[position[0], position[1] + liftAboveGrid, position[2]]}>
+    <group ref={groupRef} position={[position[0], position[1] + liftAboveGrid + waterDrop, position[2]]}>
       {/* Аура: фундамент, корпус, крыша */}
       <mesh position={[0, foundationCenterY, 0]} renderOrder={-2}>
         <boxGeometry
@@ -595,16 +602,9 @@ export default function RegretRecyclingStation({
       </mesh>
 
       {/* Двор — покрытие под зданием, выходит за пределы фундамента; фундамент стоит на нём */}
-      <mesh position={[0, yardCenterY, 0]} renderOrder={5}>
+      <mesh position={[0, yardCenterY, 0]} renderOrder={1}>
         <boxGeometry args={[yardWidth, yardHeight, yardDepth]} />
-        <meshLambertMaterial
-          color={yardColor}
-          emissive={glowColor}
-          emissiveIntensity={active ? 0.06 : 0.03}
-          transparent
-          opacity={1}
-          depthWrite={true}
-        />
+        <primitive object={yardMat} attach="material" />
       </mesh>
 
       {/* Фундамент */}
