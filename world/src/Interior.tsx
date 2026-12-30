@@ -848,7 +848,7 @@ export function CalmInterior({ mood, lit, onEnter, neon = true, strip = true }: 
           </>
         )}
       />
-      <NeonSign text="Mult-terra" font={comfortaa} size={0.058} color={SPOTS.mult.color} position={SPOTS.mult.pos} rotationY={R} href={URLS.mult} hint="Mult-terra · код на GitHub" mount="acrylic" party={party} power={neon} />
+      <NeonSign text="Mult-terra" font={comfortaa} size={0.058} color={SPOTS.mult.color} position={SPOTS.mult.pos} rotationY={R} href={URLS.mult} hint="Mult-terra · редактор мультфильмов" mount="acrylic" party={party} power={neon} />
 
       <NeonSign
         text="Cosmos of Hopes"

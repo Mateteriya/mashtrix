@@ -79,8 +79,9 @@
   .star-title, .scene--route .star-title { padding: 0; border: 0; border-radius: 0; background: none; font-size: 0.84rem; }
   .star-name { white-space: normal; }
   .star--key .star-name { font-size: 1em; }
-  .star a.star-title { position: static; }
-  .star a.star-title::after { content: ""; position: absolute; inset: 0; height: auto; display: block; background: none; box-shadow: none; animation: none; pointer-events: auto; }
+  .star :is(a, button).star-title { position: static; }
+  .star button.star-title { font: 800 0.84rem / 1.28 var(--display); text-align: left; }
+  .star :is(a, button).star-title::after { content: ""; position: absolute; inset: 0; height: auto; display: block; background: none; box-shadow: none; animation: none; pointer-events: auto; }
   .star-note, .scene--route .star-note { display: block; margin-top: 4px; font-size: 0.78rem; line-height: 1.35; text-wrap: pretty; white-space: normal; }
 
   /* Sections: the building on top, a sheet with the text below */

@@ -54,7 +54,7 @@ export interface Section {
 export const URLS = {
   updown: "https://up2down.ru",
   updownCode: "https://github.com/Mateteriya/UpNDown",
-  mult: "https://github.com/Mateteriya/Mult-terra",
+  mult: "https://mateteriya.github.io/Mult-terra/",
   protext: "https://mateteriya.github.io/ProTextTest/",
   protextCode: "https://github.com/Mateteriya/ProTextTest",
   cosmos: "https://cosmos-of-hopes.vercel.app",
@@ -85,19 +85,12 @@ const PAINT: Record<string, [string, string]> = {
 };
 
 const EXHIBIT: Record<string, string> = {
-  "Up&Down": "updown",
-  "Mult-terra": "multterra",
   ProText: "protext",
   wantom: "wantom",
   "Мечтастер": "wantom",
   "Cosmos of Hopes": "cosmos",
   "Cosmos of Hopes к 2027": "cosmos",
-  SpySelf: "horse",
-  "Мини-игры": "minigames",
   "Музыкальный редактор": "studio",
-  "Этот остров": "island",
-  "Эти 3D-здания": "island",
-  DREAMROOM: "dreamroom",
 };
 
 const paint = (items: IndexItem[]): IndexItem[] =>

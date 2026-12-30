@@ -9,6 +9,7 @@ import { resetView, ViewHandle } from "./ViewHandle";
 import { WakePanel } from "./WakePanel";
 import { FramePacer } from "./wakeLight";
 import { MobileDock } from "./MobileDock";
+import { ProjectCard } from "./ProjectCard";
 import { useMobile } from "./mobile";
 import { recentlyRested } from "./wake";
 import type { EscalatorDirection } from "./buildings/RegretRecyclingStation";
@@ -194,6 +195,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [inspect, inside, focus, arranging]);
   const mobile = useMobile();
+  const [card, setCard] = useState<string | null>(null);
   const full = () => {
     setInspect(true);
     // iPhone Safari has no page fullscreen; hiding the interface works everywhere.
@@ -239,7 +241,7 @@ export default function App() {
               onSwitch={(i) => (i === 3 ? setSoundSettings({ music: !sound.music }) : setSwitches((s) => s.map((v, j) => (j === i ? !v : v))))}
             />
             <Scroll html style={{ width: "100vw" }}>
-              <Panels index={index} seen={seen} lift={lift} onLift={setLift} inspect={inspect || inside} onInspect={() => setInspect(true)} onEnter={enter} />
+              <Panels index={index} seen={seen} lift={lift} onLift={setLift} inspect={inspect || inside} onInspect={() => setInspect(true)} onEnter={enter} onExhibit={setCard} />
             </Scroll>
           </ScrollControls>
         </Suspense>
@@ -267,6 +269,7 @@ export default function App() {
         <SoundButton />
         </div>
       </header>
+      {card && <ProjectCard id={card} mobile={mobile} onClose={() => setCard(null)} />}
       {mobile && !inspect && !inside && <MobileDock index={index} names={NAV} onFull={full} />}
       {!mobile && !inspect && !inside && <ViewHandle raised={CAN_ARRANGE} />}
       {!mobile && !inspect && !inside && !arranging && <WakePanel />}
