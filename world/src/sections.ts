@@ -91,6 +91,7 @@ const EXHIBIT: Record<string, string> = {
   "Cosmos of Hopes": "cosmos",
   "Cosmos of Hopes к 2027": "cosmos",
   "Музыкальный редактор": "studio",
+  "Мини-игры": "minigames",
 };
 
 const paint = (items: IndexItem[]): IndexItem[] =>

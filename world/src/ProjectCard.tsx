@@ -50,9 +50,50 @@ const CARDS: Record<string, Card> = {
   },
 };
 
-export const hasCard = (id?: string) => !!id && id in CARDS;
+const PIPS = [[-22, -22], [22, -22], [0, 0], [-22, 22], [22, 22]];
+
+/** A sealed die: the games open on request. */
+function Sealed({ onClose }: { onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  const close = () => ref.current?.close();
+  return (
+    <dialog ref={ref} className="sealed" aria-label="Мини-игры по запросу" onClose={onClose}
+      onClick={(e) => { if (!(e.target as Element).closest("a")) close(); }}
+      onKeyDown={(e) => e.stopPropagation()}>
+      <svg viewBox="-100 -100 200 200" aria-hidden>
+        <defs>
+          <linearGradient id="sealed-g" gradientUnits="userSpaceOnUse" x1="-60" y1="-60" x2="60" y2="60">
+            <stop offset="0" stopColor="#c77dff" /><stop offset=".55" stopColor="#ff7af0" /><stop offset="1" stopColor="#ffd98a" />
+          </linearGradient>
+        </defs>
+        <g fill="none" stroke="url(#sealed-g)" strokeLinecap="round" strokeLinejoin="round">
+          <circle className="sealed-orbit" r="88" strokeWidth="1.5" strokeDasharray="2 9 40 9" />
+          <circle className="sealed-orbit sealed-orbit--in" r="74" strokeWidth="1" strokeDasharray="60 18 6 18" />
+          <g className="sealed-die">
+            <rect className="sealed-line" pathLength={1} x="-42" y="-42" width="84" height="84" rx="20" strokeWidth="4" fill="rgba(199,125,255,.12)" />
+            {PIPS.map(([x, y], i) => <circle key={i} className="sealed-pip" cx={x} cy={y} r="5.5" fill="#ffd98a" stroke="none" style={{ animationDelay: `${0.5 + i * 0.09}s` }} />)}
+            <path className="sealed-line sealed-lock" pathLength={1} d="M-11 -2v-8a11 11 0 0 1 22 0v8M-17 -2h34v24h-34zM0 8v5" strokeWidth="4" />
+          </g>
+          {[0, 60, 120, 180, 240, 300].map((a) => (
+            <g key={a} transform={`rotate(${a + 30})`}><path className="sealed-spark" d="M0 -66v-12M-6 -72h12" strokeWidth="2.5" /></g>
+          ))}
+        </g>
+      </svg>
+      <h2>Мини-игры</h2>
+      <p className="sealed-tag">по запросу</p>
+      <p>Пока держу их в мастерской. Напишите, и я покажу.</p>
+      <a href={`${URLS.mail}?subject=${encodeURIComponent("Хочу посмотреть мини-игры")}`}>Запросить</a>
+      <button onClick={close}>Закрыть</button>
+    </dialog>
+  );
+}
 
 export function ProjectCard({ id, mobile, onClose }: { id: string; mobile: boolean; onClose: () => void }) {
+  return id === "minigames" ? <Sealed onClose={onClose} /> : <CardView id={id} mobile={mobile} onClose={onClose} />;
+}
+
+function CardView({ id, mobile, onClose }: { id: string; mobile: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
   const c = CARDS[id];
