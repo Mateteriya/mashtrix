@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useMobile } from "./mobile";
 
 function usePressed() {
   const [pressed, setPressed] = useState<Set<string>>(() => new Set());
@@ -59,8 +60,51 @@ function Hint({ children, label }: { children: ReactNode; label: string }) {
 
 export type ControlsMode = "inspect" | "inside" | "focus";
 
+const TOUCH_HINT: Record<ControlsMode, string> = {
+  inspect: "Ведите пальцем, чтобы облететь. Двумя пальцами — ближе или дальше",
+  inside: "Ведите пальцем, чтобы оглядеться. «+» над пультом приближает его",
+  focus: "Кнопки меняют свет, тумблеры справа переключаются",
+};
+
+/** Hold-to-move button: drives the same keys the camera already listens to. */
+function Hold({ code, label, children }: { code: string; label: string; children: ReactNode }) {
+  const send = (type: string) => window.dispatchEvent(new KeyboardEvent(type, { code }));
+  useEffect(() => () => { send("keyup"); }, [code]);
+  return (
+    <button
+      type="button"
+      className="touch-hold"
+      aria-label={label}
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); send("keydown"); }}
+      onPointerUp={() => send("keyup")}
+      onPointerCancel={() => send("keyup")}
+      onLostPointerCapture={() => send("keyup")}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {children}
+    </button>
+  );
+}
+
 export function ControlsBar({ mode, title, note, action, onAction }: { mode: ControlsMode; title: string; note?: string; action: string; onAction: () => void }) {
   const p = usePressed();
+  if (useMobile()) {
+    return (
+      <div className="controls-bar controls-bar--touch" role="region" aria-label="Управление">
+        {mode !== "focus" && (
+          <div className="touch-holds">
+            <Hold code="KeyW" label={mode === "inside" ? "Вперёд" : "Ближе"}>{mode === "inside" ? "↑" : "+"}</Hold>
+            <Hold code="KeyS" label={mode === "inside" ? "Назад" : "Дальше"}>{mode === "inside" ? "↓" : "−"}</Hold>
+          </div>
+        )}
+        <div className="controls-head">
+          <b>{title}</b>
+          <small>{TOUCH_HINT[mode]}</small>
+        </div>
+        <button className="controls-action" onClick={onAction}>{action}</button>
+      </div>
+    );
+  }
   return (
     <div className="controls-bar" role="region" aria-label="Управление">
       <div className="controls-head">

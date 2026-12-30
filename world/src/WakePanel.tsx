@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useOverlay } from "./Overlay";
 import { isArrange } from "./layout";
+import { isMobile } from "./mobile";
 import { playCue } from "./audio/cues";
 import { ALL_LAYERS, FULL, setLayers, setLevel, setPower, toggleLayer, useWakeState, WAKE_STEPS } from "./wake";
 import { activateWake } from "./wakeLight";
@@ -100,7 +101,7 @@ export function WakePanel() {
               <i key={s.id} className={layers & (1 << i) ? "is-on" : i === next ? "is-next" : ""} style={{ color: s.color }} />
             ))}
           </span>
-          {!step && !done && <span>Свет острова</span>}
+          {isMobile() ? <span>Свет</span> : !step && !done && <span>Свет острова</span>}
           <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden className={open ? "is-open" : ""}>
             <path d="M2.5 7.5 6 4l3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
@@ -185,7 +186,7 @@ export function WakePanel() {
             </div>
             {slow && (
               <button type="button" className="wake-hint" onClick={() => setLayers(layers & 0b0011 || 0b0011)}>
-                Кажется, компьютеру тяжело. Оставить спокойный свет?
+                Кажется, устройству тяжело. Оставить спокойный свет?
               </button>
             )}
           </div>

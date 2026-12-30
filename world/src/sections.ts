@@ -59,6 +59,7 @@ export const URLS = {
   protextCode: "https://github.com/Mateteriya/ProTextTest",
   cosmos: "https://cosmos-of-hopes.vercel.app",
   cosmosCode: "https://github.com/Mateteriya/cosmos-of-hopes",
+  bazi: "./bazi/index.html",
   github: "https://github.com/Mateteriya",
   mail: "mailto:mateteriya@gmail.com",
   resume: "./resume.html",
@@ -109,7 +110,7 @@ const paint = (items: IndexItem[]): IndexItem[] =>
 const RESUME: Link = { label: "Резюме", href: URLS.resume };
 
 const UP_COMMON: LiftItem[] = [
-  { title: "SpySelf", note: "квест на год: шпион за собой, Бацзы или свой путь" },
+  { title: "SpySelf", note: "квест на год: шпион за собой, Бацзы или свой путь", href: URLS.bazi },
   { title: "Cosmos of Hopes к 2027", note: "даты, часовые пояса, права доступа", href: URLS.cosmos },
   { title: "Up&Down", note: "онлайн-стол и вход через Google", href: URLS.updown },
   { title: "wantom", note: "публичная витрина Мечтастера" },
@@ -150,7 +151,7 @@ const INTRO_INDEX = paint([
   { title: "Mult-terra", note: "редактор мультфильмов", href: URLS.mult },
   { title: "wantom", note: "списки желаний и оригинальный Мечтастер" },
   { title: "Cosmos of Hopes", note: "шары желаний к Новому году и удалённый Новый год", href: URLS.cosmos },
-  { title: "SpySelf", note: "квест на\u00a0год: шпион за\u00a0собой,\nБацзы или свой путь" },
+  { title: "SpySelf", note: "квест на\u00a0год: шпион за\u00a0собой,\nБацзы или свой путь", href: URLS.bazi },
   { title: "Мини-игры", note: "короткая сборка дома" },
   { title: "Музыкальный редактор", note: "удобный инструмент для персональной озвучки проектов" },
 ]);
@@ -161,7 +162,7 @@ const PROJECT_STARS = paint([
   { title: "ProText", note: "офлайн-редактор, где у каждой строки своя история", href: URLS.protext },
   { title: "wantom", note: "списки желаний и оригинальный Мечтастер" },
   { title: "Cosmos of Hopes", note: "шары желаний к Новому году и удалённый Новый год", href: URLS.cosmos },
-  { title: "SpySelf", note: "квест на год: шпион за собой, Бацзы или свой путь" },
+  { title: "SpySelf", note: "квест на год: шпион за собой, Бацзы или свой путь", href: URLS.bazi },
 ]);
 
 const ABOUT = IS_OPEN

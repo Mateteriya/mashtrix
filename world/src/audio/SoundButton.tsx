@@ -56,7 +56,7 @@ export function SoundButton() {
 
   return (
     <div className="sound" ref={box}>
-      <button type="button" className={`sound-btn${muted ? " sound-btn--muted" : ""}${open ? " sound-btn--open" : ""}`} aria-expanded={open} title="Звук" onClick={() => setOpen((v) => !v)}>
+      <button type="button" className={`sound-btn${muted ? " sound-btn--muted" : ""}${open ? " sound-btn--open" : ""}`} aria-expanded={open} title="Звук" aria-label="звук" onClick={() => setOpen((v) => !v)}>
         <span className="sound-btn__glyph">
           <PulseOrb muted={muted} gradId={gradId} />
         </span>

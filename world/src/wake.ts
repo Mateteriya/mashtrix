@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { LayoutId } from "./layout";
+import { isMobile } from "./mobile";
 
 /** The order in which the island wakes up. */
 export const WAKE_STEPS: { id: LayoutId; name: string; about: string; hint: string; color: string; lift: number; radius: number }[] = [
@@ -12,8 +13,10 @@ export const WAKE_STEPS: { id: LayoutId; name: string; about: string; hint: stri
 export const FULL = WAKE_STEPS.length;
 export const ALL_LAYERS = (1 << FULL) - 1;
 
-let layers = 0;
-let manual = false;
+// On phones the targets are tiny and often off screen, so the island opens already lit.
+const litAtStart = isMobile();
+let layers = litAtStart ? ALL_LAYERS : 0;
+let manual = litAtStart;
 let power = 1;
 let forced = false;
 let version = 0;

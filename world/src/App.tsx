@@ -8,6 +8,8 @@ import { useOverlay } from "./Overlay";
 import { resetView, ViewHandle } from "./ViewHandle";
 import { WakePanel } from "./WakePanel";
 import { FramePacer } from "./wakeLight";
+import { MobileDock } from "./MobileDock";
+import { useMobile } from "./mobile";
 import { recentlyRested } from "./wake";
 import type { EscalatorDirection } from "./buildings/RegretRecyclingStation";
 import { ControlsBar } from "./Controls";
@@ -48,7 +50,7 @@ function Panels({ index, seen, lift, onLift, inspect, onInspect, onEnter, onExhi
   return (
     <>
       {SECTIONS.map((s, i) => (
-        <section key={s.id} className={`hero-wrap${Math.abs(i - index) > 1 ? " is-far" : ""}`} style={{ top: `${i * 100}vh` }}>
+        <section key={s.id} className={`hero-wrap${Math.abs(i - index) > 1 ? " is-far" : ""}`} style={{ top: `calc(var(--page, 100vh) * ${i})` }}>
           {i === 0 ? (
             <Hero section={s} away={inspect} onExhibit={onExhibit} />
           ) : (
@@ -191,6 +193,22 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [inspect, inside, focus, arranging]);
+  const mobile = useMobile();
+  const full = () => {
+    setInspect(true);
+    // iPhone Safari has no page fullscreen; hiding the interface works everywhere.
+    if (document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+  };
+  useEffect(() => {
+    if (!mobile) return;
+    if (!inspect) {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      return;
+    }
+    const left = () => { if (!document.fullscreenElement) setInspect(false); };
+    document.addEventListener("fullscreenchange", left);
+    return () => document.removeEventListener("fullscreenchange", left);
+  }, [inspect, mobile]);
   const moodName = mood >= 0 ? MOODS[mood].name : "выключен";
   return (
     <>
@@ -245,12 +263,14 @@ export default function App() {
             </a>
           )}
         </nav>
+        {mobile && !inspect && !inside && <WakePanel />}
         <SoundButton />
         </div>
       </header>
-      {!inspect && !inside && <ViewHandle raised={CAN_ARRANGE} />}
-      {!inspect && !inside && !arranging && <WakePanel />}
-      {CAN_ARRANGE && !inspect && !inside && (
+      {mobile && !inspect && !inside && <MobileDock index={index} names={NAV} onFull={full} />}
+      {!mobile && !inspect && !inside && <ViewHandle raised={CAN_ARRANGE} />}
+      {!mobile && !inspect && !inside && !arranging && <WakePanel />}
+      {CAN_ARRANGE && !mobile && !inspect && !inside && (
         <button type="button" className={`arrange-toggle${arranging ? " is-on" : ""}`} onClick={() => setArrange(!arranging)}>
           {arranging ? "Готово" : "Расстановка"}
         </button>
@@ -272,7 +292,7 @@ export default function App() {
         </div>
       )}
       {inspect && (
-        <ControlsBar mode="inspect" title="Свободный облёт" note="Кнопки на зданиях нажимаются по-настоящему" action="Вернуть описание" onAction={() => setInspect(false)} />
+        <ControlsBar mode="inspect" title="Свободный облёт" note="Кнопки на зданиях нажимаются по-настоящему" action={mobile ? "Закрыть" : "Вернуть описание"} onAction={() => setInspect(false)} />
       )}
       {inside && !focus && (
         <ControlsBar mode="inside" title={`Остров спокойствия · свет: ${moodName}`} note="Кнопки пульта работают и издалека, «+» над пультом приближает. Вывески и конверт кликаются" action="Выйти наружу" onAction={() => setInside(false)} />

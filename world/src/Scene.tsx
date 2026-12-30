@@ -116,6 +116,7 @@ export function Scene({ section: s, index, seen, away, lift, onLift, onInspect, 
   return (
     <div className={`scene scene--${s.side} scene--${s.id}${isRoute ? " scene--route" : ""}${seen ? " is-in" : ""}${away ? " is-away" : ""}`}>
       <div className="scene-veil" aria-hidden />
+      <div className="scene-sheet">
 
       <header className="scene-head" {...head}>
         <p className="scene-kicker">
@@ -170,6 +171,7 @@ export function Scene({ section: s, index, seen, away, lift, onLift, onInspect, 
       )}
 
       {s.stars && !isRoute && linkRow && <footer className="scene-foot" {...foot}>{linkRow}</footer>}
+      </div>
     </div>
   );
 }

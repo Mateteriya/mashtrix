@@ -28,7 +28,8 @@ import { setHouseListener } from "./audio/engine";
 import { playCue } from "./audio/cues";
 import { setMusicMood } from "./audio/music";
 import { screenRects } from "./screenRects";
-import { VIEW, resetView } from "./ViewHandle";
+import { VIEW, resetView, turnView, zoomView } from "./ViewHandle";
+import { isMobile, useMobile } from "./mobile";
 import { forceWake, nextStep, useShownLayers, WAKE } from "./wake";
 import { activateWake, setBakeFrame, WakeDriver, WakeGuide } from "./wakeLight";
 import { HOUSE_HOME_X, HOUSE_HOME_Z, inVista, scenePose, setVista } from "./vista";
@@ -60,13 +61,34 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 
 export const scrollBridge: { el: HTMLElement | null; pages: number } = { el: null, pages: SECTIONS.length };
 
+function jumpTo(i: number) {
+  const el = scrollBridge.el;
+  if (!el) return;
+  const max = el.scrollHeight - el.clientHeight;
+  const top = (max * THREE.MathUtils.clamp(i, 0, SECTIONS.length - 1)) / (SECTIONS.length - 1);
+  // On phones native scrolling is off; the damped camera smooths the jump.
+  if (isMobile()) el.scrollTop = top;
+  else el.scrollTo({ top, behavior: "smooth" });
+}
+
+const pageNow = () => {
+  const el = scrollBridge.el;
+  if (!el) return 0;
+  const max = el.scrollHeight - el.clientHeight;
+  return max > 0 ? Math.round((el.scrollTop / max) * (SECTIONS.length - 1)) : 0;
+};
+
+export function stepSection(by: number) {
+  jumpTo(pageNow() + by);
+}
+
 export function goToSection(id: string) {
   const i = SECTIONS.findIndex((s) => s.id === id);
-  const el = scrollBridge.el;
-  if (i < 0 || !el) return;
-  const max = el.scrollHeight - el.clientHeight;
-  el.scrollTo({ top: (max * i) / (SECTIONS.length - 1), behavior: "smooth" });
+  if (i >= 0) jumpTo(i);
 }
+
+/** Panels that take touches for themselves on phones. */
+const onPanel = (t: EventTarget | null) => t instanceof Element && !!t.closest(".scene-sheet, .hero .stars");
 
 const SIDE_SHIFT: Record<string, [number, number]> = { left: [-0.17, 0], right: [0.17, 0], center: [-0.03, -0.05] };
 
@@ -174,8 +196,14 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
   const scroll = useScroll();
   const { camera, pointer, size } = useThree();
   const layoutTick = useLayoutVersion();
-  const cams = useMemo(() => SECTIONS.map((s) => v(shiftedCamera(s.id, s.camera))), [layoutTick]);
-  const targets = useMemo(() => SECTIONS.map((s) => v(shiftedCamera(s.id, s.target))), [layoutTick]);
+  const mobile = useMobile();
+  const targets = useMemo(() => SECTIONS.map((s, i) => (mobile && i === 0 ? v([0.8, 2.2, 1.8]) : v(shiftedCamera(s.id, s.target)))), [layoutTick, mobile]);
+  const cams = useMemo(() => SECTIONS.map((s, i) => {
+    const c = v(shiftedCamera(s.id, s.camera));
+    // A higher look on phones, so the buildings overlap less on a narrow screen.
+    if (mobile && i === 0) return c.sub(v(s.target)).multiply(v([1, 2.1, 1])).add(targets[0]);
+    return c;
+  }), [layoutTick, mobile, targets]);
   const shifts = useMemo(() => SECTIONS.map((s) => SIDE_SHIFT[s.side] ?? [0, 0]), []);
   const look = useRef(v(SECTIONS[0].target));
   const goalPos = useMemo(() => new THREE.Vector3(), []);
@@ -209,9 +237,81 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
       o.goalYaw = 0;
       o.goalPitch = 0;
       o.goalZoom = 1;
-      el.style.overflowY = "auto";
       el.style.cursor = "";
-      return;
+      if (!mobile) {
+        el.style.overflowY = "auto";
+        el.style.touchAction = "";
+        return;
+      }
+      // Phones: a vertical swipe turns one page, a sideways drag turns the island, a pinch zooms.
+      // Entering fullscreen or rotating the phone changes the page height; stay on the same section.
+      const page = last.current;
+      const lock = () => {
+        el.style.overflowY = "hidden";
+        if (page >= 0) jumpTo(page);
+      };
+      lock();
+      // ScrollControls turns scrolling back on in its own effect, which runs after this one.
+      const lockRaf = requestAnimationFrame(lock);
+      el.style.touchAction = "none";
+      const pts = new Map<number, { x: number; y: number }>();
+      let sx = 0, sy = 0, gap = 0, wheelAt = 0;
+      let mode: "" | "turn" | "page" | "pinch" = "";
+      const spread = () => {
+        const [a, b] = [...pts.values()];
+        return Math.hypot(a.x - b.x, a.y - b.y);
+      };
+      const down = (e: PointerEvent) => {
+        if (onPanel(e.target) || isArrange()) return;
+        pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pts.size === 1) { sx = e.clientX; sy = e.clientY; mode = ""; }
+        else if (pts.size === 2) { gap = spread(); mode = "pinch"; VIEW.held = true; }
+      };
+      const move = (e: PointerEvent) => {
+        const p = pts.get(e.pointerId);
+        if (!p) return;
+        const dx = e.clientX - p.x;
+        pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (mode === "pinch") {
+          if (pts.size < 2) return;
+          const d = spread();
+          if (gap > 0 && d > 0) zoomView(gap / d);
+          gap = d;
+          return;
+        }
+        const tx = e.clientX - sx, ty = e.clientY - sy;
+        if (!mode && Math.hypot(tx, ty) > 10) {
+          mode = Math.abs(tx) > Math.abs(ty) ? "turn" : "page";
+          if (mode === "turn") VIEW.held = true;
+        }
+        if (mode === "turn") turnView(dx * 1.3, 0);
+      };
+      const up = (e: PointerEvent) => {
+        if (!pts.delete(e.pointerId)) return;
+        const ty = e.clientY - sy;
+        if (mode === "page" && e.type === "pointerup" && Math.abs(ty) > 36) stepSection(ty < 0 ? 1 : -1);
+        if (!pts.size) { VIEW.held = false; mode = ""; }
+      };
+      const wheel = (e: WheelEvent) => {
+        if (onPanel(e.target) || Math.abs(e.deltaY) < 8 || e.timeStamp - wheelAt < 700) return;
+        wheelAt = e.timeStamp;
+        stepSection(e.deltaY > 0 ? 1 : -1);
+      };
+      el.addEventListener("pointerdown", down);
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+      window.addEventListener("pointercancel", up);
+      el.addEventListener("wheel", wheel, { passive: true });
+      return () => {
+        cancelAnimationFrame(lockRaf);
+        el.removeEventListener("pointerdown", down);
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        window.removeEventListener("pointercancel", up);
+        el.removeEventListener("wheel", wheel);
+        VIEW.held = false;
+        el.style.touchAction = "";
+      };
     }
     el.style.overflowY = "hidden";
     el.style.cursor = "grab";
@@ -322,7 +422,7 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
       keys.current.clear();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inspect, inside, scroll, size.width, size.height]);
+  }, [inspect, inside, scroll, size.width, size.height, mobile]);
 
   useEffect(() => {
     const el = scroll.el;
@@ -335,7 +435,7 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
   }, [scroll]);
 
   useEffect(() => {
-    if (inspect || inside) return;
+    if (inspect || inside || mobile) return;
     const el = scroll.el;
     const n = SECTIONS.length - 1;
     let idle = 0;
@@ -418,7 +518,7 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
       window.removeEventListener("touchend", release);
       window.removeEventListener("keydown", stop);
     };
-  }, [scroll, inspect, inside]);
+  }, [scroll, inspect, inside, mobile]);
 
   useFrame((state, dt) => {
     const f = scroll.offset * (SECTIONS.length - 1);
@@ -467,15 +567,25 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
       }
     }
     let kk = k;
+    const home = Math.max(0, 1 - f);
+    const outFov = mobile ? 58 : 42;
+    let pull = 0;
 
     if (st === "out") {
       offset.subVectors(goalPos, goalLook);
       sph.setFromVector3(offset);
       sph.theta += o.yaw;
       sph.phi = THREE.MathUtils.clamp(sph.phi - o.pitch, 0.15, 1.5);
+      if (mobile) {
+        const half = Math.tan(THREE.MathUtils.degToRad(outFov / 2)) * (size.width / Math.max(1, size.height));
+        const want = THREE.MathUtils.lerp(inspect ? 0.36 : 0.46, 0.46, home);
+        const fit = THREE.MathUtils.clamp(want / half, 1, 1.9);
+        pull = sph.radius * (fit - 1);
+        sph.radius *= fit;
+      }
       sph.radius *= o.zoom * (inspect ? 0.9 : 1);
       goalPos.copy(goalLook).add(offset.setFromSpherical(sph));
-      if (!inspect) {
+      if (!inspect && !mobile) {
         goalPos.x += Math.sin(time * 0.18) * 0.18 + pointer.x * 0.35;
         goalPos.y += Math.sin(time * 0.23) * 0.08 + pointer.y * 0.2;
       }
@@ -594,15 +704,20 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
       cam.near = near;
       cam.updateProjectionMatrix();
     }
-    const fov = st === "in" ? (focus ? 46 : 68) : 42;
+    const fov = st === "in" ? (focus ? (mobile ? 72 : 46) : mobile ? 84 : 68) : outFov;
     if (Math.abs(cam.fov - fov) > 0.05) {
-      cam.fov += (fov - cam.fov) * (1 - Math.exp(-dt * 3));
+      cam.fov += (fov - cam.fov) * (last.current < 0 ? 1 : 1 - Math.exp(-dt * 3));
       cam.updateProjectionMatrix();
+    }
+    const fog = state.scene.fog as THREE.Fog | null;
+    if (mobile && fog && st === "out" && !deepNow.current) {
+      fog.near = 22 + pull;
+      fog.far = 78 + pull;
     }
 
     const free = inspect || st !== "out" || size.width < 760;
     const wantX = free ? 0 : THREE.MathUtils.lerp(shifts[i][0], shifts[i + 1][0], t);
-    const wantY = inspect || st !== "out" ? 0 : THREE.MathUtils.lerp(shifts[i][1], shifts[i + 1][1], t);
+    const wantY = inspect || st !== "out" ? 0 : mobile ? THREE.MathUtils.lerp(0.27, -0.03, home) : THREE.MathUtils.lerp(shifts[i][1], shifts[i + 1][1], t);
     shift.current.x += (wantX - shift.current.x) * k;
     shift.current.y += (wantY - shift.current.y) * k;
     cam.setViewOffset(size.width, size.height, shift.current.x * size.width, shift.current.y * size.height, size.width, size.height);
@@ -1181,11 +1296,12 @@ function Place({ id, label, active, children, at, hideLabel = false, visible = t
       onClick={(e) => {
         e.stopPropagation();
         if (isArrange() || hideLabel || e.delta >= 6) return;
+        if (isMobile() && onPanel(e.nativeEvent.target)) return;
         const home = SECTION_HOME[id];
         if (home && nextStep()?.id === home && activateWake(home)) return;
         goToSection(id);
       }}
-      onPointerOver={(e) => { e.stopPropagation(); setHover(true); if (!hideLabel) document.body.style.cursor = "pointer"; }}
+      onPointerOver={(e) => { e.stopPropagation(); if (isMobile()) return; setHover(true); if (!hideLabel) document.body.style.cursor = "pointer"; }}
       onPointerOut={() => { setHover(false); document.body.style.cursor = ""; }}
     >
       {children}
