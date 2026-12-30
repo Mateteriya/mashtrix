@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { getPose, isArrange, type LayoutId } from "./layout";
-import { isResting, layerOn, nextIndex, nextStep, shownLayers, shownLevel, stepWake, WAKE, WAKE_STEPS, wakeStep } from "./wake";
+import { isMobile } from "./mobile";
+import { easeLayers, isResting, layerOn, nextIndex, nextStep, shownLayers, shownLevel, stepWake, WAKE, WAKE_STEPS, wakeStep } from "./wake";
 import { BRAIN_TOP } from "./BrainLandscape";
 import { playCue } from "./audio/cues";
 import { currentMood } from "./audio/music";
@@ -387,20 +388,39 @@ export function WakeGuide() {
 }
 
 /** Draws every frame while the visitor is active and about 30 a second at rest. */
-export function FramePacer() {
+export function FramePacer({ onSlow }: { onSlow?: () => void }) {
   const advance = useThree((s) => s.advance);
   useEffect(() => {
     let raf = 0;
     let last = 0;
     const start = performance.now();
+    const phone = isMobile();
+    let spent = 0, frames = 0, strikes = 0, quietUntil = start + 6000;
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
-      if (isResting(now) && now - last < 31) return;
+      const rest = isResting(now);
+      if (rest && now - last < 31) return;
+      // Phones with 90–120 Hz screens gain nothing visible above 60.
+      if (phone && now - last < 12) return;
+      const gap = now - last;
+      if (phone && !rest && now > quietUntil && gap < 500) {
+        spent += gap;
+        frames++;
+        if (spent > 2500) {
+          strikes = (frames * 1000) / spent < 28 ? strikes + 1 : 0;
+          spent = frames = 0;
+          if (strikes >= 2) {
+            strikes = 0;
+            quietUntil = now + 4000;
+            if (!easeLayers()) onSlow?.();
+          }
+        }
+      }
       last = now;
       advance(Math.max(0, now - start) / 1000);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [advance]);
+  }, [advance, onSlow]);
   return null;
 }

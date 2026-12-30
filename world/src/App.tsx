@@ -114,6 +114,7 @@ export default function App() {
     return installAudioUnlock();
   }, []);
   const [dpr, setDpr] = useState(() => Math.min(1.25, MAX_DPR));
+  const [lowerDpr] = useState(() => () => setDpr((d) => Math.max(0.85, d - 0.2)));
   const active = SECTIONS[index]?.id ?? "intro";
   const enter = () => {
     setInspect(false);
@@ -215,7 +216,7 @@ export default function App() {
   return (
     <>
       <Canvas shadows frameloop="never" dpr={dpr} camera={{ position: [0, 11, 20], fov: 42, near: 0.1, far: 200 }} gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}>
-        <FramePacer />
+        <FramePacer onSlow={lowerDpr} />
         <PerformanceMonitor
           ms={1500}
           iterations={6}

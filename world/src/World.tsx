@@ -1266,7 +1266,7 @@ function Ocean({ cheap }: { cheap: boolean }) {
         <MeshReflectorMaterial
           ref={reflector}
           blur={[42, 16]}
-          resolution={512}
+          resolution={isMobile() ? 256 : 512}
           mixBlur={0.38}
           mixStrength={7}
           mixContrast={1.2}
@@ -1389,7 +1389,7 @@ function SaturnGlow() {
       intensity={0}
       color="#efe6ff"
       castShadow
-      shadow-mapSize={[2048, 2048]}
+      shadow-mapSize={isMobile() ? [1024, 1024] : [2048, 2048]}
       shadow-bias={-0.0004}
       shadow-camera-near={1}
       shadow-camera-far={48}
