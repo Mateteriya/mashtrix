@@ -5,6 +5,9 @@ import { BRAIN_TOP, WATER_Y, brainRadius, makeRim, makeRimGlow, RX, RZ } from ".
 import { GROUND_IDS, useLayoutVersion, type LayoutId } from "./layout";
 import { HOUSE_HOME_X, HOUSE_HOME_Z, sceneLayout, scenePose } from "./vista";
 import { WAKE } from "./wake";
+import { isMobile } from "./mobile";
+
+const PHONE = isMobile();
 
 const SOURCES: { id: LayoutId; radius: number; color: string }[] = [
   { id: "lighthouse", radius: 2.1, color: "#2f6dff" },
@@ -86,6 +89,18 @@ const surface = /* glsl */ `
     #include <colorspace_fragment>
   }`;
 
+// Phones see the island from further away: a shaded dome and a dissolving shore give it volume.
+const phoneSurface = surface.replace(/float shore = [\s\S]*?gl_FragColor = [^;]*;/, `
+    float dome = sqrt(max(0.0, 1.0 - vEdge * vEdge));
+    vec3 dn = normalize(vec3(p.x / 12.0, dome * 1.3 + 0.15, p.y / 10.0));
+    float key = clamp(dot(dn, normalize(vec3(-0.5, 0.7, -0.5))), 0.0, 1.0);
+    float swell = sin(p.x * 0.7 + sin(p.y * 0.5 + uTime * 0.2) * 1.6) * sin(p.y * 0.8 - uTime * 0.15);
+    vec3 body = mix(vec3(0.018, 0.006, 0.07), vec3(0.004, 0.03, 0.08), veil);
+    col = body * (0.1 + key * key * 1.3) * (0.75 + 0.35 * swell) + col;
+    float fade = 1.0 - smoothstep(0.55, 1.0, vEdge);
+    float alpha = (0.45 + 0.2 * dome) * fade * (0.4 + 0.6 * uLight);
+    gl_FragColor = vec4(col * (0.4 + 0.6 * uLight), alpha);`);
+
 const waveFrag = /* glsl */ `
   #define N ${SOURCES.length}
   uniform float uTime;
@@ -161,7 +176,7 @@ const waveFrag = /* glsl */ `
         peak = max(wave.r, max(wave.g, wave.b));
       }
       if (peak > 0.36) wave *= 0.36 / peak;
-      col = wave * uWaves * mask;
+      col = wave * uWaves * mask * ${PHONE ? "0.75" : "1.0"};
     }
 
     gl_FragColor = vec4(col, 1.0);
@@ -187,7 +202,7 @@ const shell = /* glsl */ `
     float fres = pow(1.0 - clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0), 2.6);
     float breath = 0.5 + 0.5 * sin(uTime * 0.35 + vPos.y * 1.4);
     vec3 col = uTint * (0.03 + fres * 0.2) * (0.85 + breath * 0.15);
-    gl_FragColor = vec4(col, 0.04 + fres * 0.12);
+    gl_FragColor = ${PHONE ? "vec4(col * 2.2, 0.08 + fres * 0.3)" : "vec4(col, 0.04 + fres * 0.12)"};
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
@@ -272,7 +287,7 @@ function makeStars(clearHouse = false) {
   const positions: number[] = [];
   const colors: number[] = [];
   const color = new THREE.Color();
-  for (let i = 0; i < 3600; i++) {
+  for (let i = 0; i < (PHONE ? 2200 : 3600); i++) {
     const x = (Math.random() - 0.5) * RX * 2.15;
     const z = (Math.random() - 0.5) * RZ * 2.25;
     if (brainRadius(x, z) > 1.02) continue;
@@ -281,7 +296,7 @@ function makeStars(clearHouse = false) {
     const glow = Math.random();
     const tint = glow > 0.84 ? "#2ad8ff" : glow > 0.68 ? "#3d74ff" : glow > 0.52 ? "#5a46ff" : glow > 0.36 ? "#9a3dff" : glow > 0.2 ? "#1ecfc0" : "#c43dff";
     color.set(tint);
-    color.multiplyScalar(0.7 + Math.random() * 0.16);
+    color.multiplyScalar((0.7 + Math.random() * 0.16) * (PHONE ? 0.75 : 1));
     colors.push(color.r, color.g, color.b);
   }
   const geo = new THREE.BufferGeometry();
@@ -318,7 +333,7 @@ export function GlowLandscape({ waves = true, rich = true, vista = false }: { wa
   useEffect(() => () => land.dispose(), [land]);
   const material = useMemo(() => new THREE.ShaderMaterial({
     vertexShader: vertex,
-    fragmentShader: surface,
+    fragmentShader: PHONE ? phoneSurface : surface,
     transparent: true,
     depthWrite: false,
     depthTest: true,
@@ -411,12 +426,14 @@ export function GlowLandscape({ waves = true, rich = true, vista = false }: { wa
       <points geometry={vista ? vistaDust : dust} renderOrder={3} raycast={() => null}>
         <pointsMaterial key={vista ? "vista" : "island"} ref={dustMat} vertexColors size={0.1} sizeAttenuation transparent opacity={0.9} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </points>
+      {!PHONE && <>
       <mesh geometry={rimGlow} raycast={() => null}>
         <meshBasicMaterial ref={rimGlowMat} color="#6d5ad6" transparent opacity={0.14} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </mesh>
       <mesh geometry={rim} raycast={() => null}>
         <meshBasicMaterial ref={rimMat} color="#6a58c4" transparent opacity={0.5} depthWrite={false} toneMapped={false} />
       </mesh>
+      </>}
     </group>
   );
 }

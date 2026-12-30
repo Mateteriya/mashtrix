@@ -197,11 +197,11 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
   const { camera, pointer, size } = useThree();
   const layoutTick = useLayoutVersion();
   const mobile = useMobile();
-  const targets = useMemo(() => SECTIONS.map((s, i) => (mobile && i === 0 ? v([0.8, 2.2, 1.8]) : v(shiftedCamera(s.id, s.target)))), [layoutTick, mobile]);
+  const targets = useMemo(() => SECTIONS.map((s, i) => (mobile && i === 0 ? v([1.6, 2.2, 1.2]) : v(shiftedCamera(s.id, s.target)))), [layoutTick, mobile]);
   const cams = useMemo(() => SECTIONS.map((s, i) => {
     const c = v(shiftedCamera(s.id, s.camera));
     // A higher look on phones, so the buildings overlap less on a narrow screen.
-    if (mobile && i === 0) return c.sub(v(s.target)).multiply(v([1, 2.1, 1])).add(targets[0]);
+    if (mobile && i === 0) return c.sub(v(s.target)).multiply(v([1, 1.3, 1])).add(targets[0]);
     return c;
   }), [layoutTick, mobile, targets]);
   const shifts = useMemo(() => SECTIONS.map((s) => SIDE_SHIFT[s.side] ?? [0, 0]), []);
@@ -717,7 +717,7 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
 
     const free = inspect || st !== "out" || size.width < 760;
     const wantX = free ? 0 : THREE.MathUtils.lerp(shifts[i][0], shifts[i + 1][0], t);
-    const wantY = inspect || st !== "out" ? 0 : mobile ? THREE.MathUtils.lerp(0.27, -0.03, home) : THREE.MathUtils.lerp(shifts[i][1], shifts[i + 1][1], t);
+    const wantY = inspect || st !== "out" ? 0 : mobile ? THREE.MathUtils.lerp(0.27, 0.0, home) : THREE.MathUtils.lerp(shifts[i][1], shifts[i + 1][1], t);
     shift.current.x += (wantX - shift.current.x) * k;
     shift.current.y += (wantY - shift.current.y) * k;
     cam.setViewOffset(size.width, size.height, shift.current.x * size.width, shift.current.y * size.height, size.width, size.height);
@@ -1228,6 +1228,24 @@ const WATER_PALE = `
       #include <opaque_fragment>
 `;
 
+/** Keeps its children out of the water reflection. */
+function NoReflection({ children }: { children: ReactNode }) {
+  const group = useRef<THREE.Group>(null);
+  const scene = useThree((s) => s.scene);
+  const main = useThree((s) => s.camera);
+  useEffect(() => {
+    const g = group.current!;
+    const before = scene.onBeforeRender;
+    const after = scene.onAfterRender;
+    scene.onBeforeRender = function (...args) { g.visible = args[2] === main; before.apply(this, args); };
+    scene.onAfterRender = function (...args) { g.visible = true; after.apply(this, args); };
+    return () => { scene.onBeforeRender = before; scene.onAfterRender = after; g.visible = true; };
+  }, [scene, main]);
+  return <group ref={group}>{children}</group>;
+}
+
+const Sky = isMobile() ? NoReflection : ({ children }: { children: ReactNode }) => <group>{children}</group>;
+
 function Ocean({ cheap }: { cheap: boolean }) {
   const { normalMap, heightMap } = useWaterMaps();
   const normalScale = useMemo(() => new THREE.Vector2(0.28, 0.28), []);
@@ -1409,6 +1427,8 @@ const bands = [
   { r: 8.4, color: "#b6ff00", opacity: 0.08 },
 ];
 
+const PHONE = isMobile();
+
 function RingCaustics() {
   const group = useRef<THREE.Group>(null);
   useFrame(({ clock }) => {
@@ -1418,7 +1438,7 @@ function RingCaustics() {
     if (!g.visible) return;
     g.rotation.z = clock.elapsedTime * 0.04;
     g.children.forEach((child, i) => {
-      ((child as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = bands[i].opacity * WAKE.color;
+      ((child as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = bands[i].opacity * WAKE.color * (PHONE ? 0.4 : 1);
     });
   });
   return (
@@ -1581,7 +1601,7 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
   const on = (i: number) => (layers & (1 << i)) !== 0;
   const bloom = useRef<BloomEffect>(null);
   useFrame(() => {
-    if (bloom.current) bloom.current.intensity = 0.85 * WAKE.glow;
+    if (bloom.current) bloom.current.intensity = (PHONE ? 0.6 : 0.85) * WAKE.glow;
   });
   return (
     <>
@@ -1600,19 +1620,19 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
       <FillLights />
       <SoftSparkles count={140} scale={[26, 5, 26]} position={[0, 2.5, 0]} size={2.4} speed={0.35} color="#d8c4ff" />
 
-      <group>
+      <Sky>
         <Movable id="saturn">
           <ScreenProbe id="saturn">
-            <Saturn position={[0, 0, 0]} scale={scenePose("saturn").scale} tone="lilac" />
+            <Saturn position={[0, 0, 0]} scale={scenePose("saturn").scale} tone="lilac" soft={isMobile()} />
           </ScreenProbe>
         </Movable>
         <Movable id="planet">
           <PurplePlanet position={[0, 0, 0]} scale={scenePose("planet").scale} rotationSpeed={0.05} />
         </Movable>
-      </group>
+      </Sky>
 
       <Ocean cheap={deep || !on(2)} />
-      {on(1) && <SoftSparkles count={90} scale={[34, 0.25, 34]} position={[0, WATER_Y + 0.02, 0]} size={1.6} speed={0.25} opacity={0.7} color="#8d7cff" />}
+      {on(1) && <SoftSparkles count={isMobile() ? 60 : 90} scale={[34, 0.25, 34]} position={[0, WATER_Y + 0.02, 0]} size={1.6} speed={0.25} opacity={0.7} color="#8d7cff" />}
 
       <GlowLandscape waves={on(1)} rich={on(2)} vista={deep} />
       <WakeGuide />
@@ -1715,8 +1735,8 @@ export default function World({ onSection, active, lift, onLift, inspect, inside
       <CameraRig onSection={onSection} inspect={inspect} inside={inside} focus={focus} onFocusExit={() => onFocus(false)} onDeep={setDeep} />
 
       <EffectComposer multisampling={0}>
-        <SMAA />
-        {on(2) ? <Bloom ref={bloom} mipmapBlur intensity={0.85} luminanceThreshold={0.68} luminanceSmoothing={0.2} radius={0.48} /> : <></>}
+        {PHONE ? <></> : <SMAA />}
+        {on(2) ? <Bloom ref={bloom} mipmapBlur intensity={PHONE ? 0.6 : 0.85} luminanceThreshold={0.68} luminanceSmoothing={0.2} radius={0.48} /> : <></>}
         <Vignette offset={0.22} darkness={0.78} />
       </EffectComposer>
     </>

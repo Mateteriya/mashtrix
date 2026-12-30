@@ -10,7 +10,7 @@ import { WakePanel } from "./WakePanel";
 import { FramePacer } from "./wakeLight";
 import { MobileDock } from "./MobileDock";
 import { ProjectCard } from "./ProjectCard";
-import { useMobile } from "./mobile";
+import { isMobile, useMobile } from "./mobile";
 import { recentlyRested } from "./wake";
 import type { EscalatorDirection } from "./buildings/RegretRecyclingStation";
 import { ControlsBar } from "./Controls";
@@ -33,7 +33,9 @@ const NAV: Record<string, string> = {
   contact: "связь",
 };
 
-const MAX_DPR = Math.min(1.5, window.devicePixelRatio || 1);
+const PHONE = isMobile();
+const MAX_DPR = Math.min(PHONE ? 2 : 1.5, window.devicePixelRatio || 1);
+const MIN_DPR = PHONE ? Math.min(1.5, MAX_DPR) : 1;
 const CAN_ARRANGE = import.meta.env.DEV && !IS_OPEN;
 
 interface PanelsProps {
@@ -113,8 +115,8 @@ export default function App() {
     startMusic();
     return installAudioUnlock();
   }, []);
-  const [dpr, setDpr] = useState(() => Math.min(1.25, MAX_DPR));
-  const [lowerDpr] = useState(() => () => setDpr((d) => Math.max(0.85, d - 0.2)));
+  const [dpr, setDpr] = useState(() => (PHONE ? MAX_DPR : Math.min(1.25, MAX_DPR)));
+  const [lowerDpr] = useState(() => () => setDpr((d) => Math.max(MIN_DPR, d - 0.25)));
   const active = SECTIONS[index]?.id ?? "intro";
   const enter = () => {
     setInspect(false);
@@ -222,7 +224,7 @@ export default function App() {
           iterations={6}
           bounds={() => [40, 1000]}
           flipflops={Infinity}
-          onDecline={() => { if (!recentlyRested()) setDpr((d) => Math.max(1, d - 0.25)); }}
+          onDecline={() => { if (!recentlyRested()) setDpr((d) => Math.max(MIN_DPR, d - 0.25)); }}
         />
         <Suspense fallback={null}>
           <ScrollControls pages={SECTIONS.length} damping={0.22}>

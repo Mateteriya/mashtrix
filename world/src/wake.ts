@@ -84,7 +84,7 @@ let touched = false;
 /** On a struggling phone drop the costliest layer, unless the visitor chose the light themselves. */
 export function easeLayers() {
   if (touched || forced) return false;
-  const drop = layers & 0b1000 ? 0b1000 : layers & 0b0100 ? 0b0100 : 0;
+  const drop = layers & 0b1000;
   if (!drop) return false;
   layers &= ~drop;
   emit();

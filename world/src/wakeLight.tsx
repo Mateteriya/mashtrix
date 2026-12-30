@@ -407,7 +407,7 @@ export function FramePacer({ onSlow }: { onSlow?: () => void }) {
         spent += gap;
         frames++;
         if (spent > 2500) {
-          strikes = (frames * 1000) / spent < 28 ? strikes + 1 : 0;
+          strikes = (frames * 1000) / spent < 22 ? strikes + 1 : 0;
           spent = frames = 0;
           if (strikes >= 2) {
             strikes = 0;

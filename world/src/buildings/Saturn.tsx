@@ -9,6 +9,16 @@ interface SaturnProps {
   scale?: number;
   rotationSpeed?: number;
   tone?: "gold" | "lilac";
+  /** Keeps the ring hues from burning out to white on small screens. */
+  soft?: boolean;
+}
+
+function softRing(hex: number) {
+  const c = new THREE.Color(hex);
+  const hsl = c.getHSL({ h: 0, s: 0, l: 0 });
+  c.setHSL(hsl.h, Math.max(hsl.s, 0.9), Math.min(hsl.l, 0.55));
+  const luma = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  return c.multiplyScalar(Math.min(1.4, 0.6 / Math.max(luma, 0.01)));
 }
 
 /**
@@ -21,6 +31,7 @@ export default function Saturn({
   scale = 1,
   rotationSpeed = 0.1,
   tone = "gold",
+  soft = false,
 }: SaturnProps) {
   const groupRef = useRef<THREE.Group>(null);
   const ringsRef = useRef<THREE.Group>(null);
@@ -181,7 +192,7 @@ export default function Saturn({
             return (
             <mesh key={`main-ring-${ringIndex}`} rotation={[Math.PI / 2, 0, 0]}>
               <ringGeometry args={[innerR, outerR, 64]} />
-              <meshStandardMaterial
+              {soft ? <meshBasicMaterial color={softRing(currentColor)} side={THREE.DoubleSide} toneMapped={false} /> : <meshStandardMaterial
                 color={currentColor}
                 emissive={lilac ? currentColor : glowColor}
                 emissiveIntensity={lilac ? 1.72 : 0.1}
@@ -191,7 +202,7 @@ export default function Saturn({
                 opacity={1}
                 toneMapped
                 side={THREE.DoubleSide}
-              />
+              />}
             </mesh>
             );
           });
@@ -203,7 +214,7 @@ export default function Saturn({
           <meshStandardMaterial
             color={lilac ? "#3a18ff" : "#b8956a"}
             emissive={lilac ? "#3a18ff" : glowColor}
-            emissiveIntensity={lilac ? 1.05 : 0.05}
+            emissiveIntensity={soft ? 0.7 : lilac ? 1.05 : 0.05}
             metalness={0.2}
             roughness={0.45}
             toneMapped
@@ -217,7 +228,7 @@ export default function Saturn({
           <meshStandardMaterial
             color={lilac ? "#4a22ff" : ringColor}
             emissive={lilac ? "#4a22ff" : glowColor}
-            emissiveIntensity={lilac ? 1.45 : 0.15}
+            emissiveIntensity={soft ? 0.9 : lilac ? 1.45 : 0.15}
             metalness={0.08}
             roughness={0.32}
             toneMapped
