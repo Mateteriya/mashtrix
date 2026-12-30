@@ -27,7 +27,7 @@ const NAV: Record<string, string> = {
   about: "обо мне",
   core: "связи",
   projects: "проекты",
-  library: "полки",
+  library: "навыки",
   now: "в работе",
   lab: "пробы",
   contact: "связь",
