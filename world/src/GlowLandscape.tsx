@@ -9,14 +9,15 @@ import { isMobile } from "./mobile";
 
 const PHONE = isMobile();
 
-const SOURCES: { id: LayoutId; radius: number; color: string }[] = [
+/** `shore`: the building stands at the island's edge, so its waves carry on over the water. */
+const SOURCES: { id: LayoutId; radius: number; color: string; shore?: boolean }[] = [
   { id: "lighthouse", radius: 2.1, color: "#2f6dff" },
   { id: "observatory", radius: 2.6, color: "#6a32ff" },
-  { id: "station", radius: 2.3, color: "#ff1f9a" },
-  { id: "calm", radius: 2.7, color: "#8a4dff" },
+  { id: "station", radius: 2.3, color: "#ff1f9a", shore: true },
+  { id: "calm", radius: 2.7, color: "#8a4dff", shore: true },
   { id: "core", radius: 2.2, color: "#00d4ff" },
   { id: "library", radius: 2.2, color: "#4db7ff" },
-  { id: "lab", radius: 2.1, color: "#4ade80" },
+  { id: "lab", radius: 2.1, color: "#4ade80", shore: true },
   { id: "note", radius: 0.72, color: "#d4a0ff" },
   { id: "plate", radius: 1.05, color: "#5a3dff" },
 ];
@@ -101,11 +102,14 @@ const phoneSurface = surface.replace(/float shore = [\s\S]*?gl_FragColor = [^;]*
     float alpha = (0.45 + 0.2 * dome) * fade * (0.4 + 0.6 * uLight);
     gl_FragColor = vec4(col * (0.4 + 0.6 * uLight), alpha);`);
 
+const WAVE_SPAN = 4.0;
+
 const waveFrag = /* glsl */ `
   #define N ${SOURCES.length}
   uniform float uTime;
   uniform float uWaves;
   uniform vec3 uSrc[N];
+  uniform float uFree[N];
   uniform vec3 uCol[N];
   uniform sampler2D uMask;
   varying vec2 vUv;
@@ -125,14 +129,17 @@ const waveFrag = /* glsl */ `
       for (int i = 0; i < N; i++) {
         float R = uSrc[i].z;
         float r = length(p - uSrc[i].xy) / R;
-        if (r > 1.9 || r < 0.8) continue;
+        if (r > 2.25 || r < 0.8) continue;
         float push = 0.0;
         float fade = 1.0;
+        float most = 0.0;
+        vec3 other = uCol[i];
         for (int j = 0; j < N; j++) {
           float o = length(p - uSrc[j].xy) / uSrc[j].z;
-          float near = j == i ? 0.0 : 1.0 - smoothstep(0.82, 1.58, o);
-          push = max(push, near * near * 0.12);
-          fade = min(fade, 1.0 - near * 0.28);
+          float near = j == i ? 0.0 : 1.0 - smoothstep(0.95, 2.05, o);
+          push = max(push, near * near * 0.2);
+          fade = min(fade, 1.0 - near * 0.15);
+          if (near > most) { most = near; other = uCol[j]; }
         }
         float rr = r + push;
         float ph = fract(uTime * 0.16 + float(i) * 0.137);
@@ -140,16 +147,18 @@ const waveFrag = /* glsl */ `
         float lead = 0.0;
         for (int k = 0; k < 3; k++) {
           float t = fract(ph + float(k) / 3.0);
-          float at = 1.0 + t * 0.7;
+          float at = 1.0 + t * 1.0;
           float q = (rr - at) * 24.0;
           float pulse = sin(t * 3.1416);
           float amp = (exp(-q * q) + exp(-q * q * 0.18) * 0.22) * pulse;
           ring += amp;
-          lead = max(lead, amp);
+          lead = max(lead, exp(-q * q * 0.25) * pulse);
         }
+        fade *= max(max(mask, uFree[i]), smoothstep(0.0, 0.3, most));
         ring *= fade;
         lead *= fade;
-        vec3 add = uCol[i] * ring * 0.58;
+        // Colours bleed into each other where two wave fields overlap.
+        vec3 add = mix(uCol[i], other, most * 0.5) * ring * 0.58;
         wave = wave + add * (1.0 - clamp(wave, 0.0, 1.0));
         if (lead > a1) {
           a2 = a1; c2 = c1; ph2 = ph1;
@@ -158,14 +167,13 @@ const waveFrag = /* glsl */ `
           a2 = lead; c2 = uCol[i]; ph2 = ph;
         }
       }
-      float meet = smoothstep(0.08, 0.32, a1) * smoothstep(0.08, 0.32, a2);
+      float meet = smoothstep(0.1, 0.5, a1) * smoothstep(0.1, 0.5, a2);
       float beat = 0.5 + 0.5 * cos((ph1 - ph2) * 6.2831853);
       vec3 blend = (c1 * a1 + c2 * a2) / max(a1 + a2, 0.001);
       float blendPeak = max(blend.r, max(blend.g, blend.b));
       if (blendPeak > 0.001) blend /= blendPeak;
-      vec3 reacted = blend * (0.28 + 0.08 * beat);
+      vec3 reacted = mix(blend, vec3(1.0), 0.18) * (0.36 + 0.2 * beat) * min(1.0, (a1 + a2) * 0.8);
       wave = mix(wave, reacted, meet * 0.88);
-      wave *= 1.0 - meet * 0.08;
       float peak = max(wave.r, max(wave.g, wave.b));
       float low = min(wave.r, min(wave.g, wave.b));
       float sat = peak > 0.001 ? (peak - low) / peak : 0.0;
@@ -175,8 +183,9 @@ const waveFrag = /* glsl */ `
         wave = max(chroma, 0.0) * peak;
         peak = max(wave.r, max(wave.g, wave.b));
       }
-      if (peak > 0.36) wave *= 0.36 / peak;
-      col = wave * uWaves * mask * ${PHONE ? "0.75" : "1.0"};
+      float cap = 0.36 + meet * 0.16;
+      if (peak > cap) wave *= cap / peak;
+      col = wave * uWaves * ${PHONE ? "0.75" : "1.0"};
     }
 
     gl_FragColor = vec4(col, 1.0);
@@ -344,27 +353,22 @@ export function GlowLandscape({ waves = true, rich = true, vista = false }: { wa
       uWaves: { value: 1 },
       uSrc: { value: SOURCES.map((s) => { const p = scenePose(s.id); return new THREE.Vector3(p.x, p.z, s.radius); }) },
       uCol: { value: SOURCES.map((s) => new THREE.Color(s.color)) },
+      uFree: { value: SOURCES.map((s) => (s.shore ? 1 : 0)) },
     },
   }), []);
   const waveGeo = useMemo(() => {
-    const g = new THREE.PlaneGeometry(RX * 2.4, RZ * 2.4);
+    const g = new THREE.PlaneGeometry(RX * WAVE_SPAN, RZ * WAVE_SPAN);
     g.rotateX(-Math.PI / 2);
     return g;
   }, []);
   const waveMat = useMemo(() => {
-    const S = 128;
+    const S = 192;
     const data = new Uint8Array(S * S * 4);
     for (let j = 0; j < S; j++) {
       for (let i = 0; i < S; i++) {
-        const x = ((i + 0.5) / S - 0.5) * RX * 2.4;
-        const z = (0.5 - (j + 0.5) / S) * RZ * 2.4;
-        const calm = scenePose("calm");
-        const station = scenePose("station");
-        const island = 1 - smoothstep(0.85, 1.05, brainRadius(x, z));
-        const onCalm = 1 - smoothstep(1.8, 2.8, Math.hypot(x - calm.x, z - calm.z));
-        const onStation = 1 - smoothstep(1.5, 2.4, Math.hypot(x - station.x, z - station.z));
-        const m = Math.max(island, onCalm, onStation);
-        data[(j * S + i) * 4] = m * 255;
+        const x = ((i + 0.5) / S - 0.5) * RX * WAVE_SPAN;
+        const z = (0.5 - (j + 0.5) / S) * RZ * WAVE_SPAN;
+        data[(j * S + i) * 4] = (1 - smoothstep(0.85, 1.05, brainRadius(x, z))) * 255;
       }
     }
     const mask = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
