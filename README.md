@@ -1,8 +1,8 @@
-# Mashter
+# Маштрица
 
-Остров-портфолио: свои продукты про игру, желания и редакторы.
+Остров: свои продукты про игру, желания и редакторы.
 
-Сайт: https://mateteriya.github.io/portfolio/
+Сайт: https://mateteriya.github.io/mashtrix/
 
 Страница репозитория показывает исходники. Сам остров открывается по ссылке выше и в блоке About справа.
 
@@ -14,7 +14,7 @@
 | Cosmos of Hopes | шары желаний к Новому году | [cosmos-of-hopes.vercel.app](https://cosmos-of-hopes.vercel.app) |
 | Mult-terra | редактор мультфильмов | [mateteriya.github.io/Mult-terra](https://mateteriya.github.io/Mult-terra/) |
 | ProText | офлайн-редактор | [mateteriya.github.io/ProTextTest](https://mateteriya.github.io/ProTextTest/) |
-| wantom | списки желаний и Мечтастер | публичной витрины пока нет |
+| wantom | списки желаний и Мечтастер | [демо](https://mateteriya.github.io/mashtrix/wantom/index.html) |
 
 Остальной код: [github.com/Mateteriya](https://github.com/Mateteriya).
 
@@ -41,7 +41,7 @@ npm run dev:open
 
 Открыть [http://localhost:5192/](http://localhost:5192/).
 
-Текстовое портфолио:
+Текстовая версия:
 
 ```bash
 npm run serve

@@ -188,7 +188,7 @@ export const SECTIONS: Section[] = [
   {
     id: "intro",
     kicker: "Мастерская · проекты",
-    title: "Маштрица",
+    title: "МаштерИия",
     text: [INTRO],
     index: INTRO_INDEX,
     foot: "Остров собран из моих 3D-объектов — прокрутка вниз проведёт по каждому.",

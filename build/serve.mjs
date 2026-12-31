@@ -25,4 +25,4 @@ http
       res.end(buf);
     });
   })
-  .listen(port, "127.0.0.1", () => console.log(`Портфолио: http://127.0.0.1:${port}`));
+  .listen(port, "127.0.0.1", () => console.log(`Маштрица: http://127.0.0.1:${port}`));

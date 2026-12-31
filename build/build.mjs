@@ -162,7 +162,7 @@ function layout({ title, description, depth = 0, current, main, footerLabel, foo
     <title>${esc(title)}</title>
     <meta name="description" content="${esc(description)}" />
     <link rel="icon" href="${P}img/mt-saturn-gold.png" />
-    <link rel="alternate" type="application/json" href="${P}ai.json" title="Портфолио для ИИ-ассистентов" />
+    <link rel="alternate" type="application/json" href="${P}ai.json" title="Маштрица для ИИ-ассистентов" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet" />
@@ -453,7 +453,7 @@ function buildResume(about, home) {
       ${plain(about.blocks)}
       <h2>Проекты</h2>
       <ul>${items}</ul>
-      <p class="muted">Подробнее и с кадрами — на сайте портфолио. Собрано ${ruDate(today)}.</p>
+      <p class="muted">Подробнее и с кадрами — на сайте маштрицы. Собрано ${ruDate(today)}.</p>
     </main>
   </body>
 </html>
@@ -478,7 +478,7 @@ function buildMachineReadable(about) {
     };
   });
   const ai = {
-    schema: "mashter-portfolio/1",
+    schema: "mashtrix/1",
     generatedAt: new Date().toISOString(),
     person: { brand: site.brand, email: site.email, github: site.github, summary: about.page.data.lead },
     about: readMd("pages/about.md").body.trim(),

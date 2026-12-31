@@ -29,7 +29,7 @@ jobs:
       - run: npm run build:studio
         working-directory: world
         env:
-          PAGES_BASE: /portfolio/
+          PAGES_BASE: /mashtrix/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site/studio
