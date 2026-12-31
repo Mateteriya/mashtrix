@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
-import { getPose, isArrange, type LayoutId } from "./layout";
+import { getPose, GROUND_IDS, isArrange, type LayoutId } from "./layout";
 import { isMobile } from "./mobile";
 import { easeLayers, isResting, layerOn, nextIndex, nextStep, shownLayers, shownLevel, stepWake, WAKE, WAKE_STEPS, wakeStep } from "./wake";
 import { BRAIN_TOP } from "./BrainLandscape";
@@ -9,6 +9,29 @@ import { playCue } from "./audio/cues";
 import { currentMood } from "./audio/music";
 import { LINKS, pulseLink } from "./links";
 import { Batcher, type ShaderHook } from "./batch";
+
+const palette = /* glsl */ `
+  vec3 pal(float t) {
+    vec3 a = vec3(0.0, 0.85, 1.0), b = vec3(0.45, 0.2, 1.0), c = vec3(1.0, 0.15, 0.6), d = vec3(1.0, 0.7, 0.25);
+    t = fract(t) * 4.0;
+    if (t < 1.0) return mix(a, b, smoothstep(0.0, 1.0, t));
+    if (t < 2.0) return mix(b, c, smoothstep(1.0, 2.0, t));
+    if (t < 3.0) return mix(c, d, smoothstep(2.0, 3.0, t));
+    return mix(d, a, smoothstep(3.0, 4.0, t));
+  }`;
+const glowVert = /* glsl */ `
+  varying vec2 vUv;
+  varying vec2 vP;
+  void main() {
+    vUv = uv;
+    vP = position.xy;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }`;
+const glowMat = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) =>
+  new THREE.ShaderMaterial({
+    vertexShader: glowVert, fragmentShader, uniforms, transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  });
 
 /* Baked coloured light: the four coloured pools from Saturn, painted once into a texture. */
 
@@ -120,7 +143,7 @@ function patch(material: THREE.Material, dim: Dim, hook?: ShaderHook) {
       : `float rim = 1.0 - abs(dot(normalize(vWakeN), normalize(vWakeV)));
         rim = rim * rim * rim;
         float scan = 0.5 + 0.5 * sin(vWakePos.y * 9.0 - uTime * 1.6);
-        outgoingLight += uTint * (rim * (0.16 + 0.45 * uCall) + scan * 0.004) * (1.0 - uWake);`;
+        outgoingLight += uTint * (rim * (0.22 + 0.7 * uCall) + scan * 0.004) * (1.0 - uWake);`;
     shader.fragmentShader = `${head}uniform sampler2D uBakeMap;\nuniform float uBake;\nuniform mat4 uBakeFrame;\nvarying vec3 vWakePos;\nvarying vec3 vWakeN;\nvarying vec3 vWakeV;\n` + shader.fragmentShader.replace(
       "#include <opaque_fragment>",
       `${bake}
@@ -266,20 +289,46 @@ function haloTexture() {
   return t;
 }
 
-function ringTexture() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 128;
-  const ctx = c.getContext("2d")!;
-  const g = ctx.createRadialGradient(64, 64, 40, 64, 64, 64);
-  g.addColorStop(0, "rgba(255,255,255,0)");
-  g.addColorStop(0.7, "rgba(255,255,255,0.9)");
-  g.addColorStop(1, "rgba(255,255,255,0)");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 128, 128);
-  return new THREE.CanvasTexture(c);
-}
-
 const BEADS = 36;
+const MOTES = 8;
+const MOTE_COLORS = ["#ff6fd0", "#c08cff", "#6fe8ff"];
+const poolFrag = /* glsl */ `
+  uniform float uT;
+  uniform vec3 uCol;
+  varying vec2 vP;
+  ${palette}
+  void main() {
+    float r = length(vP) / 1.1;
+    float k = exp(-r * 4.0) * 0.55;
+    for (int i = 0; i < 2; i++) {
+      float u = fract(uT * 0.28 + float(i) * 0.5);
+      float q = (r - u) * 22.0;
+      k += exp(-q * q) * (1.0 - u) * 0.75;
+    }
+    vec3 col = mix(uCol, pal(0.08 + r * 0.35 + uT * 0.04), 0.55);
+    gl_FragColor = vec4(col * k * (1.0 - smoothstep(0.8, 1.0, r)), 1.0);
+    #include <colorspace_fragment>
+  }`;
+const orbitFrag = /* glsl */ `
+  uniform float uT;
+  uniform vec3 uCol;
+  varying vec2 vP;
+  ${palette}
+  void main() {
+    float r = length(vP);
+    float a = atan(vP.y, vP.x) / 6.2832;
+    float run = fract(a * 2.0 - uT * 0.32);
+    float comet = pow(run, 7.0) + pow(run, 36.0);
+    float breath = 0.5 + 0.5 * sin(uT * 1.8);
+    float d = abs(r - 0.62);
+    float line = exp(-d * d * 2200.0);
+    float halo = exp(-d * mix(10.0, 5.5, breath));
+    vec3 col = mix(uCol, pal(a + uT * 0.07), 0.62);
+    float k = line * (0.55 + comet * 1.7) + halo * (0.18 + breath * 0.12 + comet * 0.28);
+    float edge = 1.0 - smoothstep(0.72, 0.98, r);
+    gl_FragColor = vec4(col * k * edge, 1.0);
+    #include <colorspace_fragment>
+  }`;
 const anchor = (step: (typeof WAKE_STEPS)[number], out: THREE.Vector3) => {
   const p = getPose(step.id);
   return out.set(p.x, (step.id === "saturn" ? p.y : BRAIN_TOP) + step.lift, p.z);
@@ -288,10 +337,14 @@ const anchor = (step: (typeof WAKE_STEPS)[number], out: THREE.Vector3) => {
 /** Marks the next object to touch and draws a thread of light to it from the previous one. */
 export function WakeGuide() {
   const halo = useRef<THREE.Sprite>(null);
-  const ring = useRef<THREE.Sprite>(null);
   const burst = useRef<THREE.Sprite>(null);
   const beads = useRef<THREE.Points>(null);
-  const maps = useMemo(() => ({ halo: haloTexture(), ring: ringTexture() }), []);
+  const pool = useRef<THREE.Mesh>(null);
+  const orbit = useRef<THREE.Mesh>(null);
+  const motes = useRef<THREE.Group>(null);
+  const maps = useMemo(() => ({ halo: haloTexture() }), []);
+  const poolFx = useMemo(() => glowMat(poolFrag, { uT: { value: 0 }, uCol: { value: new THREE.Color("#8a6bff") } }), []);
+  const orbitFx = useMemo(() => glowMat(orbitFrag, { uT: { value: 0 }, uCol: { value: new THREE.Color("#8a6bff") } }), []);
   const geo = useMemo(() => {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(BEADS * 3), 3));
@@ -305,7 +358,7 @@ export function WakeGuide() {
   const burstAt = useRef(-10);
   const burstStep = useRef(0);
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock, camera }) => {
     const t = clock.elapsedTime;
     const mask = shownLayers();
     if (mask !== seen.current) {
@@ -315,24 +368,55 @@ export function WakeGuide() {
         burstStep.current = 31 - Math.clz32(added);
       }
       seen.current = mask;
+      if (added) {
+        document.documentElement.classList.remove("is-wake-names");
+        void document.documentElement.offsetWidth;
+        document.documentElement.classList.add("is-wake-names");
+        window.setTimeout(() => document.documentElement.classList.remove("is-wake-names"), 1800);
+      }
     }
     const l = nextIndex();
     const step = isArrange() ? null : nextStep();
-    if (halo.current && ring.current) {
-      halo.current.visible = ring.current.visible = !!step;
+    if (halo.current) {
+      halo.current.visible = !!step;
+      if (pool.current) pool.current.visible = !!step;
+      if (orbit.current) orbit.current.visible = !!step;
+      if (motes.current) motes.current.visible = !!step;
       if (step) {
         anchor(step, b);
         tint.set(step.color);
-        const breathe = 0.5 + 0.5 * Math.sin(t * 2.2);
+        const breathe = 0.5 + 0.5 * Math.sin(t * 1.6);
         halo.current.position.copy(b);
-        halo.current.scale.setScalar(step.radius * (2.1 + breathe * 0.35));
+        halo.current.scale.setScalar(step.radius * (1.85 + breathe * 0.16));
         halo.current.material.color.copy(tint);
-        halo.current.material.opacity = 0.35 + breathe * 0.3;
-        const u = (t % 2.4) / 2.4;
-        ring.current.position.copy(b);
-        ring.current.scale.setScalar(step.radius * (0.9 + u * 1.4));
-        ring.current.material.color.copy(tint);
-        ring.current.material.opacity = Math.sin(u * Math.PI) * 0.55;
+        halo.current.material.opacity = 0.2 + breathe * 0.1;
+        if (pool.current) {
+          const p = getPose(step.id);
+          const ground = GROUND_IDS.has(step.id);
+          pool.current.position.set(p.x, (ground ? BRAIN_TOP : p.y - step.radius * 0.08) + 0.06, p.z);
+          pool.current.scale.setScalar(step.radius * 1.05);
+          poolFx.uniforms.uT.value = t;
+          (poolFx.uniforms.uCol.value as THREE.Color).copy(tint);
+        }
+        if (orbit.current) {
+          orbit.current.position.copy(b);
+          orbit.current.quaternion.copy(camera.quaternion);
+          orbit.current.scale.setScalar(step.radius * 1.15);
+          orbitFx.uniforms.uT.value = t;
+          (orbitFx.uniforms.uCol.value as THREE.Color).copy(tint);
+        }
+        if (motes.current) {
+          motes.current.position.copy(b);
+          motes.current.children.forEach((o, i) => {
+            const u = (t * 0.14 + i / MOTES) % 1;
+            const ang = i * 2.4 + u * 1.6;
+            const r = step.radius * (0.22 + u * 0.28);
+            o.position.set(Math.cos(ang) * r, (u - 0.08) * step.radius * 0.85, Math.sin(ang) * r);
+            o.scale.setScalar(0.28 + Math.sin(u * Math.PI) * 0.22);
+            const mat = (o as THREE.Sprite).material;
+            mat.opacity = Math.sin(u * Math.PI) * 0.9;
+          });
+        }
       }
     }
     if (beads.current) {
@@ -363,7 +447,8 @@ export function WakeGuide() {
         anchor(s, burst.current.position);
         burst.current.scale.setScalar(s.radius * (1 + age * 5));
         burst.current.material.color.set(s.color);
-        burst.current.material.opacity = (1 - age) * 0.8;
+        burst.current.material.opacity = (1 - age) * 0.55;
+        burst.current.material.map = maps.halo;
       }
     }
   });
@@ -374,11 +459,21 @@ export function WakeGuide() {
       <sprite ref={halo} raycast={none} renderOrder={20}>
         <spriteMaterial map={maps.halo} transparent depthWrite={false} depthTest={false} blending={THREE.AdditiveBlending} fog={false} />
       </sprite>
-      <sprite ref={ring} raycast={none} renderOrder={21}>
-        <spriteMaterial map={maps.ring} transparent depthWrite={false} depthTest={false} blending={THREE.AdditiveBlending} fog={false} />
-      </sprite>
+      <mesh ref={pool} rotation-x={-Math.PI / 2} material={poolFx} raycast={none} renderOrder={19}>
+        <planeGeometry args={[2.2, 2.2]} />
+      </mesh>
+      <mesh ref={orbit} material={orbitFx} raycast={none} renderOrder={21}>
+        <planeGeometry args={[2, 2]} />
+      </mesh>
+      <group ref={motes}>
+        {Array.from({ length: MOTES }, (_, i) => (
+          <sprite key={i} raycast={none} renderOrder={21}>
+            <spriteMaterial map={maps.halo} color={MOTE_COLORS[i % 3]} transparent depthWrite={false} depthTest={false} blending={THREE.AdditiveBlending} fog={false} />
+          </sprite>
+        ))}
+      </group>
       <sprite ref={burst} raycast={none} renderOrder={22}>
-        <spriteMaterial map={maps.ring} transparent depthWrite={false} depthTest={false} blending={THREE.AdditiveBlending} fog={false} />
+        <spriteMaterial map={maps.halo} transparent depthWrite={false} depthTest={false} blending={THREE.AdditiveBlending} fog={false} />
       </sprite>
       <points ref={beads} geometry={geo} raycast={none} frustumCulled={false} renderOrder={20}>
         <pointsMaterial map={maps.halo} size={0.55} sizeAttenuation transparent opacity={0.9} depthWrite={false} blending={THREE.AdditiveBlending} fog={false} />

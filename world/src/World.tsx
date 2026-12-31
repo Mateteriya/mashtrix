@@ -1038,8 +1038,9 @@ function SkyDome() {
           uniform vec3 zenith;
           varying vec3 vDir;
           void main() {
-            float h = clamp(vDir.y, 0.0, 1.0);
-            float t = pow(smoothstep(0.0, 0.6, h), 0.7);
+            float h = vDir.y;
+            float t = smoothstep(-0.62, 0.88, h);
+            t = t * t * (3.0 - 2.0 * t);
             gl_FragColor = vec4(mix(horizon, zenith, t), 1.0);
             #include <colorspace_fragment>
           }`,
@@ -1047,12 +1048,17 @@ function SkyDome() {
     [],
   );
   const horizon = useMemo(() => new THREE.Color(HORIZON), []);
+  const scene = useThree((s) => s.scene);
   useFrame(() => {
-    (material.uniforms.horizon.value as THREE.Color).copy(horizon).multiplyScalar(0.35 + 0.65 * WAKE.light);
+    const lit = 0.42 + 0.58 * WAKE.light;
+    (material.uniforms.horizon.value as THREE.Color).copy(horizon).multiplyScalar(lit);
+    (material.uniforms.zenith.value as THREE.Color).set(ZENITH).multiplyScalar(0.7 + 0.3 * WAKE.light);
+    const fog = scene.fog as THREE.Fog | null;
+    if (fog) fog.color.copy(horizon).multiplyScalar(lit);
   });
   return (
     <mesh material={material} renderOrder={-10}>
-      <sphereGeometry args={[150, 48, 24]} />
+      <sphereGeometry args={[150, 64, 48]} />
     </mesh>
   );
 }
@@ -1253,6 +1259,23 @@ function Ocean({ cheap }: { cheap: boolean }) {
   const reflector = useRef<ComponentRef<typeof MeshReflectorMaterial>>(null);
   const water = useMemo(() => new THREE.Color("#16123c"), []);
   useLayoutEffect(() => {
+    const fade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <fog_fragment>",
+        `#include <fog_fragment>
+        float waterDist = length(vViewPosition);
+        gl_FragColor.a *= 1.0 - smoothstep(27.0, 30.0, waterDist);
+        if (waterDist > 30.0) discard;`,
+      );
+    };
+    const plainMat = plain.current;
+    if (plainMat) {
+      plainMat.onBeforeCompile = (shader) => fade(shader);
+      plainMat.customProgramCacheKey = () => "island-water-fade-16";
+      plainMat.transparent = true;
+      plainMat.depthWrite = true;
+      plainMat.needsUpdate = true;
+    }
     const mat = reflector.current;
     if (!mat) return;
     const base = mat.onBeforeCompile.bind(mat) as (shader: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) => void;
@@ -1260,8 +1283,11 @@ function Ocean({ cheap }: { cheap: boolean }) {
       base(shader, renderer);
       shader.fragmentShader = shader.fragmentShader.replace(WATER_REFLECT, WATER_TINT);
       shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", WATER_PALE);
+      fade(shader);
     }) as typeof mat.onBeforeCompile;
-    mat.customProgramCacheKey = () => "island-water-tint-12";
+    mat.customProgramCacheKey = () => "island-water-tint-23";
+    mat.transparent = true;
+    mat.depthWrite = true;
     mat.needsUpdate = true;
   }, [cheap]);
   useFrame((_, dt) => {
@@ -1275,12 +1301,12 @@ function Ocean({ cheap }: { cheap: boolean }) {
     <>
       {cheap ? (
       <mesh rotation-x={-Math.PI / 2} position={[0, WATER_Y, 0]} scale={inVista() ? 1 / Math.min(1, getPose("calm").scale) : 1}>
-        <planeGeometry args={[220, 220]} />
-        <meshStandardMaterial ref={plain} color="#16123c" metalness={0} roughness={1} normalMap={normalMap} normalScale={normalScale} />
+        <planeGeometry args={[1600, 1600]} />
+        <meshStandardMaterial ref={plain} color="#16123c" metalness={0} roughness={1} normalMap={normalMap} normalScale={normalScale} transparent />
       </mesh>
       ) : (
       <mesh rotation-x={-Math.PI / 2} position={[0, WATER_Y, 0]}>
-        <planeGeometry args={[220, 220]} />
+        <planeGeometry args={[1600, 1600]} />
         <MeshReflectorMaterial
           ref={reflector}
           blur={[42, 16]}
@@ -1324,7 +1350,7 @@ function Place({ id, label, active, children, at, hideLabel = false, visible = t
     >
       {children}
       {(hover || active) && !hideLabel && (
-        <Html position={at} center distanceFactor={10} zIndexRange={[10, 0]}>
+        <Html position={at} center distanceFactor={16} zIndexRange={[10, 0]}>
           <div className={`place-label${active ? " is-active" : ""}`}>{label}</div>
         </Html>
       )}
