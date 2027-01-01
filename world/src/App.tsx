@@ -7,6 +7,7 @@ import { getPicked, getPose, getSelected, GROUND_IDS, isArrange, LAYOUT_LABEL, p
 import { useOverlay } from "./Overlay";
 import { resetView, ViewHandle } from "./ViewHandle";
 import { WakePanel } from "./WakePanel";
+import { ColorCast } from "./ColorCast";
 import { FramePacer } from "./wakeLight";
 import { MobileDock } from "./MobileDock";
 import { ProjectCard } from "./ProjectCard";
@@ -258,7 +259,7 @@ export default function App() {
         <div className="topbar-right">
         <nav className="dots" aria-label="Разделы острова">
           {SECTIONS.map((s, i) => (
-            <button key={s.id} className={i === index ? "dot is-active" : "dot"} onClick={() => goToSection(s.id)} title={s.kicker}>
+            <button key={s.id} className={i === index ? "dot is-active" : "dot"} data-frame={s.id} onClick={() => goToSection(s.id)} title={s.kicker}>
               <span>{NAV[s.id] ?? s.id}</span>
             </button>
           ))}
@@ -274,8 +275,9 @@ export default function App() {
       </header>
       {card && <ProjectCard id={card} mobile={mobile} onClose={() => setCard(null)} />}
       {mobile && !inspect && !inside && <MobileDock index={index} names={NAV} onFull={full} />}
-      {!mobile && !inspect && !inside && <ViewHandle raised={CAN_ARRANGE} />}
+      {!mobile && !inspect && !inside && <ViewHandle raised={CAN_ARRANGE} onHome={() => { resetView(); goToSection("intro"); }} />}
       {!mobile && !inspect && !inside && !arranging && <WakePanel />}
+      {!inspect && !inside && !(!mobile && arranging) && <ColorCast />}
       {CAN_ARRANGE && !mobile && !inspect && !inside && (
         <button type="button" className={`arrange-toggle${arranging ? " is-on" : ""}`} onClick={() => setArrange(!arranging)}>
           {arranging ? "Готово" : "Расстановка"}

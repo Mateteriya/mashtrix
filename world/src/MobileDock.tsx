@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { SECTIONS } from "./sections";
+import { resetView } from "./ViewHandle";
 import { goToSection, stepSection } from "./World";
 
 const Arrow = ({ d }: { d: string }) => (
@@ -27,7 +28,7 @@ export function MobileDock({ index, names, onFull }: { index: number; names: Rec
       {open && (
         <nav className="dock-menu" aria-label="Разделы острова">
           {SECTIONS.map((s, i) => (
-            <button key={s.id} type="button" className={i === index ? "is-on" : ""} onClick={() => { setOpen(false); goToSection(s.id); }}>
+            <button key={s.id} type="button" className={i === index ? "is-on" : ""} data-frame={s.id} onClick={() => { setOpen(false); goToSection(s.id); }}>
               <i>{String(i + 1).padStart(2, "0")}</i>
               {name(i)}
             </button>
@@ -36,10 +37,13 @@ export function MobileDock({ index, names, onFull }: { index: number; names: Rec
       )}
       <div className="dock-row">
         <div className="dock-nav">
+          <button type="button" className="dock-home" aria-label="В начало" title="В начало" onClick={() => { resetView(); goToSection("intro"); }}>
+            <Arrow d="M4 10.5 10 5l6 5.5V16H4z" />
+          </button>
           <button type="button" className="dock-step" disabled={index === 0} aria-label="Предыдущий раздел" onClick={() => stepSection(-1)}>
             <Arrow d="M12 4l-6 6 6 6" />
           </button>
-          <button type="button" className="dock-now" aria-expanded={open} aria-label={`${name(index)}, раздел ${index + 1} из ${SECTIONS.length}. Все разделы`} onClick={() => setOpen((v) => !v)}>
+          <button type="button" className="dock-now" data-frame={SECTIONS[index].id} aria-expanded={open} aria-label={`${name(index)}, раздел ${index + 1} из ${SECTIONS.length}. Все разделы`} onClick={() => setOpen((v) => !v)}>
             <b>{name(index)}</b>
             <small>{index + 1} из {SECTIONS.length} <Arrow d={open ? "M5 8l5 5 5-5" : "M5 12l5-5 5 5"} /></small>
           </button>

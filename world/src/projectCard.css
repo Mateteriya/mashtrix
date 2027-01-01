@@ -18,6 +18,13 @@
 .pcard-acts a { padding: 10px 18px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); font-weight: 700; text-decoration: none; }
 .pcard-acts .is-main { border-color: var(--c); background: var(--c); color: #140a28; }
 
+.visit-head { flex-wrap: wrap; }
+.visit-livebar { flex-wrap: wrap; }
+.visit-livebar .visit-close { margin-left: 0; }
+.visit-livebar span:last-child { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.visit-play iframe { height: min(72vh, 760px); background: #070414; }
+.visit-body--live .visit-play iframe { height: min(72vh, 760px); }
+
 .sealed { width: min(340px, 90vw); margin: auto; padding: 8px 16px 16px; border: 0; background: none; overflow: visible; color: var(--ink); text-align: center; font: 500 0.95rem/1.5 var(--sans); cursor: pointer; }
 .sealed::backdrop { background: radial-gradient(circle, rgba(60, 20, 100, 0.88), rgba(6, 2, 18, 0.95)); backdrop-filter: blur(8px); }
 .sealed svg { display: block; width: 230px; margin: 0 auto; overflow: visible; filter: drop-shadow(0 0 10px rgba(255, 122, 240, 0.6)); }

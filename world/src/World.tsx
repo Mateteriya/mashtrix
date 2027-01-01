@@ -30,6 +30,7 @@ import { setMusicMood } from "./audio/music";
 import { screenRects } from "./screenRects";
 import { VIEW, resetView, turnView, zoomView } from "./ViewHandle";
 import { isMobile, useMobile } from "./mobile";
+import { landLook } from "./landHue";
 import { forceWake, nextStep, useShownLayers, WAKE } from "./wake";
 import { activateWake, setBakeFrame, WakeDriver, WakeGuide } from "./wakeLight";
 import { HOUSE_HOME_X, HOUSE_HOME_Z, inVista, scenePose, setVista } from "./vista";
@@ -293,6 +294,12 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
         if (!pts.size) { VIEW.held = false; mode = ""; }
       };
       const wheel = (e: WheelEvent) => {
+        const onHeroIsland = pageNow() === 0 && !(e.target instanceof Element && e.target.closest(".topbar, .dock, .hero-head, .hero .stars, .wake-panel, .wake-dash, .color-cast"));
+        if (onHeroIsland) {
+          e.preventDefault();
+          zoomView(1 + Math.max(-0.16, Math.min(0.16, e.deltaY / 700)));
+          return;
+        }
         if (onPanel(e.target) || Math.abs(e.deltaY) < 8 || e.timeStamp - wheelAt < 700) return;
         wheelAt = e.timeStamp;
         stepSection(e.deltaY > 0 ? 1 : -1);
@@ -301,7 +308,7 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", up);
       window.addEventListener("pointercancel", up);
-      el.addEventListener("wheel", wheel, { passive: true });
+      el.addEventListener("wheel", wheel, { passive: false });
       return () => {
         cancelAnimationFrame(lockRaf);
         el.removeEventListener("pointerdown", down);
@@ -717,7 +724,7 @@ function CameraRig({ onSection, inspect, inside, focus, onFocusExit, onDeep }: R
 
     const free = inspect || st !== "out" || size.width < 760;
     const wantX = free ? 0 : THREE.MathUtils.lerp(shifts[i][0], shifts[i + 1][0], t);
-    const wantY = inspect || st !== "out" ? 0 : mobile ? THREE.MathUtils.lerp(0.27, 0.0, home) : THREE.MathUtils.lerp(shifts[i][1], shifts[i + 1][1], t);
+    const wantY = inspect || st !== "out" ? 0 : mobile ? THREE.MathUtils.lerp(0.27, -0.03, home) : THREE.MathUtils.lerp(shifts[i][1], shifts[i + 1][1], t);
     shift.current.x += (wantX - shift.current.x) * k;
     shift.current.y += (wantY - shift.current.y) * k;
     cam.setViewOffset(size.width, size.height, shift.current.x * size.width, shift.current.y * size.height, size.width, size.height);
@@ -1013,7 +1020,7 @@ function Path({ id, fromId, toId, color = "#a78bfa", primary = false }: { id: st
 
 const LIFT_COLOR: Record<EscalatorDirection, string> = { up: "#4ade80", down: "#fb923c" };
 
-const HORIZON = "#130a30";
+const HORIZON = "#07040f";
 const ZENITH = "#040209";
 
 function SkyDome() {
@@ -1210,6 +1217,7 @@ const WATER_TINT = `
       vec3 violet = vec3(0.40, 0.24, 1.0);
       vec3 blue = vec3(0.26, 0.44, 1.0);
       vec3 hue = mix(blue, mix(violet, lilac, 0.55), 0.62);
+      hue = mix(hue, uLandA, uLandPaint);
       vec3 tinted = hue * (min(luma, 0.46) / max(dot(hue, vec3(0.2126, 0.7152, 0.0722)), 0.001));
       refl = mix(refl, tinted, glare);
       diffuseColor.rgb = diffuseColor.rgb * ((1.0 - min(1.0, mirror)) + refl);
@@ -1228,7 +1236,7 @@ const WATER_PALE = `
         float pale = (1.0 - smoothstep(0.04, 0.7, sat)) * smoothstep(0.08, 0.28, peak);
         float hot = smoothstep(0.22, 0.55, peak) * (1.0 - smoothstep(0.5, 0.9, sat));
         float glare = max(pale, hot);
-        vec3 hue = vec3(0.46, 0.32, 1.0);
+        vec3 hue = mix(vec3(0.46, 0.32, 1.0), uLandA, uLandPaint);
         outgoingLight = mix(outgoingLight, hue * min(peak, 0.52), glare * 0.88);
       }
       #include <opaque_fragment>
@@ -1258,6 +1266,9 @@ function Ocean({ cheap }: { cheap: boolean }) {
   const plain = useRef<THREE.MeshStandardMaterial>(null);
   const reflector = useRef<ComponentRef<typeof MeshReflectorMaterial>>(null);
   const water = useMemo(() => new THREE.Color("#16123c"), []);
+  const waterBase = useMemo(() => new THREE.Color("#16123c"), []);
+  const waterPaint = useMemo(() => new THREE.Color(), []);
+  const landShader = useRef<THREE.WebGLProgramParametersWithUniforms | null>(null);
   useLayoutEffect(() => {
     const fade = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -1281,17 +1292,30 @@ function Ocean({ cheap }: { cheap: boolean }) {
     const base = mat.onBeforeCompile.bind(mat) as (shader: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) => void;
     mat.onBeforeCompile = ((shader: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) => {
       base(shader, renderer);
+      shader.uniforms.uLandA = { value: new THREE.Color("#6a58c4") };
+      shader.uniforms.uLandPaint = { value: 0 };
       shader.fragmentShader = shader.fragmentShader.replace(WATER_REFLECT, WATER_TINT);
       shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", WATER_PALE);
+      shader.fragmentShader = `uniform vec3 uLandA;\nuniform float uLandPaint;\n${shader.fragmentShader}`;
       fade(shader);
+      landShader.current = shader;
     }) as typeof mat.onBeforeCompile;
-    mat.customProgramCacheKey = () => "island-water-tint-23";
+    mat.customProgramCacheKey = () => "island-water-tint-24";
     mat.transparent = true;
     mat.depthWrite = true;
     mat.needsUpdate = true;
   }, [cheap]);
   useFrame((_, dt) => {
+    const look = landLook();
+    waterPaint.copy(look.a).multiplyScalar(0.34);
+    water.copy(waterBase).lerp(waterPaint, look.paint);
     plain.current?.color.copy(water).multiplyScalar(0.25 + 0.75 * WAKE.light);
+    reflector.current?.color.copy(water);
+    const land = landShader.current;
+    if (land) {
+      (land.uniforms.uLandA.value as THREE.Color).lerp(look.a, 1 - Math.exp(-dt * 3.2));
+      land.uniforms.uLandPaint.value += (look.paint - land.uniforms.uLandPaint.value) * (1 - Math.exp(-dt * 3.2));
+    }
     normalMap.offset.x += dt * 0.012;
     normalMap.offset.y += dt * 0.007;
     heightMap.offset.x -= dt * 0.009;

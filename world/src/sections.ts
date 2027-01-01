@@ -85,6 +85,8 @@ const PAINT: Record<string, [string, string]> = {
 };
 
 const EXHIBIT: Record<string, string> = {
+  "Up&Down": "updown",
+  "Mult-terra": "multterra",
   ProText: "protext",
   wantom: "wantom",
   "Мечтастер": "wantom",
@@ -92,6 +94,7 @@ const EXHIBIT: Record<string, string> = {
   "Cosmos of Hopes к 2027": "cosmos",
   "Музыкальный редактор": "studio",
   "Мини-игры": "minigames",
+  SpySelf: "spyself",
 };
 
 const paint = (items: IndexItem[]): IndexItem[] =>

@@ -31,7 +31,7 @@ export function resetView() {
 const moved = () => Math.abs(VIEW.yaw) > 0.001 || Math.abs(VIEW.pitch) > 0.001 || Math.abs(VIEW.zoom - 1) > 0.001;
 
 /** Cosmic grab handle: drag the orb to turn the island, use the buttons or wheel to zoom. */
-export function ViewHandle({ raised = false }: { raised?: boolean }) {
+export function ViewHandle({ raised = false, onHome }: { raised?: boolean; onHome?: () => void }) {
   const overlay = useOverlay<HTMLDivElement>("view", "Космическая ручка");
   const knob = useRef<HTMLSpanElement>(null);
   const [held, setHeld] = useState(false);
@@ -113,6 +113,11 @@ export function ViewHandle({ raised = false }: { raised?: boolean }) {
 
   return (
     <div className={`view-handle${held ? " is-held" : ""}${raised ? " is-raised" : ""}`} role="group" aria-label="Вид острова" {...overlay}>
+      <button type="button" className="view-home" onClick={() => onHome?.()} aria-label="В начало" title="В начало">
+        <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 10.5 10 5l6 5.5V16H4z" />
+        </svg>
+      </button>
       <button type="button" className="view-zoom" onClick={() => zoomView(0.82)} aria-label="Приблизить" title="Приблизить">+</button>
       <button
         type="button"

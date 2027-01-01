@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { URLS } from "./sections";
 import "./projectCard.css";
 
@@ -6,48 +6,82 @@ interface Card {
   title: string;
   kind: string;
   color: string;
+  tint: string;
   lead: string;
   facts: string[];
   note: string;
   shots: [string, string][];
+  live: string;
   open?: { label: string; href: string; desktopOnly?: boolean };
   code?: string;
 }
 
 const CARDS: Record<string, Card> = {
+  updown: {
+    title: "Up&Down", kind: "Карточная игра", color: "#ffd166", tint: "#ff8f3f",
+    lead: "Можно сыграть партию в браузере, офлайн или онлайн.",
+    facts: ["Стол с козырем и валетами", "Партия с людьми или с игрой", "Внутри спрятана музыкальная студия"],
+    note: "Стол открыт прямо здесь.",
+    shots: [["updown-menu", "Главное меню Up&Down"]],
+    live: URLS.updown,
+    open: { label: "Открыть отдельно", href: URLS.updown },
+    code: URLS.updownCode,
+  },
+  multterra: {
+    title: "Mult-terra", kind: "Редактор мультфильмов", color: "#ff7af0", tint: "#b98bff",
+    lead: "В браузере можно нарисовать кадр и собрать короткий мультфильм.",
+    facts: ["Рисунок прямо на холсте", "Несколько тем оформления", "Экспорт GIF и видео"],
+    note: "Редактор открыт прямо здесь.",
+    shots: [],
+    live: URLS.mult,
+    open: { label: "Открыть отдельно", href: URLS.mult },
+  },
   protext: {
-    title: "ProText", kind: "Офлайн-редактор", color: "#3dffb0",
+    title: "ProText", kind: "Офлайн-редактор", color: "#3dffb0", tint: "#3de0ff",
     lead: "Заметки, код, таблицы и картинки в одном окне. Данные хранятся на компьютере.",
     facts: ["У каждой строки своя история: когда появилась и сколько раз менялась", "Контексты, папки, поиск и резервные копии", "Открывает Word, Excel, PDF и архивы"],
     note: "Редактор рассчитан на экран компьютера.",
     shots: [["protext-notes", "Заметки и текстовый редактор"], ["protext-table", "Таблицы"], ["protext-cover", "Окно ProText"]],
-    open: { label: "Открыть ProText", href: URLS.protext, desktopOnly: true },
+    live: URLS.protext,
+    open: { label: "Открыть отдельно", href: URLS.protext, desktopOnly: true },
     code: URLS.protextCode,
   },
   wantom: {
-    title: "wantom", kind: "Списки желаний", color: "#ff5f8f",
+    title: "wantom", kind: "Списки желаний", color: "#ff5f8f", tint: "#ffb38a",
     lead: "Бережные списки подарков. Если идей нет, помогает Мечтастер.",
     facts: ["Гость отмечает интерес к подарку без жёсткой брони", "Мечтастер подбирает идеи через простые выборы", "Профиль с тем, что актуально сейчас, и анонимные вопросы"],
     note: "Короткое демо: профиль, один список и Мечтастер. Изменения хранятся в браузере до перезагрузки.",
     shots: [["wantom-ideas", "Мечтастер: выбор идеи"], ["wantom-modes", "Режимы"], ["wantom-topics", "Тематики профиля"]],
-    open: { label: "Открыть демо", href: "./wantom/index.html" },
+    live: "./wantom/index.html#/app/mechtaster",
+    open: { label: "Открыть демо", href: "./wantom/index.html#/app/mechtaster" },
   },
   cosmos: {
-    title: "Cosmos of Hopes", kind: "Новогодний мир", color: "#7cc4ff",
+    title: "Cosmos of Hopes", kind: "Новогодний мир", color: "#7cc4ff", tint: "#c8a6ff",
     lead: "Можно нарисовать шар с желанием, повесить его на общую ёлку и встретить Новый год с друзьями на расстоянии.",
     facts: ["Редактор шара: рисунок, цвет, эффекты и желание", "Общая ёлка с желаниями других людей", "Комнаты для совместного праздника"],
     note: "Сайт сделан к Новому 2026 году. Готовлю обновление к следующему сезону.",
     shots: [["cosmos-home", "Главная страница"], ["cosmos-create", "Редактор шара"], ["cosmos-rooms", "Комнаты"]],
-    open: { label: "Открыть сайт", href: URLS.cosmos },
+    live: URLS.cosmos,
+    open: { label: "Открыть отдельно", href: URLS.cosmos },
     code: URLS.cosmosCode,
   },
   studio: {
-    title: "Музыкальный редактор", kind: "Студия внутри Up&Down", color: "#2ff3d0",
+    title: "Музыкальный редактор", kind: "Студия внутри Up&Down", color: "#2ff3d0", tint: "#b4ff6a",
     lead: "В этой студии я собрала звуки и музыку игры Up&Down. Инструменты синтезируются прямо в браузере.",
     facts: ["Клавиатура на 49 клавиш и девять инструментов", "Запись слоями, барабаны и секвенсор", "Готовый звук можно сразу поставить в игру"],
-    note: "Как открыть: в главном меню игры трижды нажмите на заголовок «Up&Down» или подержите значок звука.",
+    note: "Студия спрятана в игре. В главном меню трижды нажмите на заголовок «Up&Down» или подержите значок звука.",
     shots: [["updown-menu", "Главное меню Up&Down"]],
+    live: URLS.updown,
     open: { label: "Открыть Up&Down", href: URLS.updown },
+  },
+  spyself: {
+    title: "SpySelf", kind: "Квест на год", color: "#ff7a2f", tint: "#ff3f6c",
+    lead: "Квест на год: шпион за собой, Бацзы или свой путь.",
+    facts: ["Можно смотреть прогноз и разбор дня", "Квест можно вести в своём темпе"],
+    note: "Страница открыта прямо здесь.",
+    shots: [],
+    live: URLS.bazi,
+    open: { label: "Открыть отдельно", href: URLS.bazi },
   },
 };
 
@@ -91,37 +125,75 @@ function Sealed({ onClose }: { onClose: () => void }) {
 }
 
 export function ProjectCard({ id, mobile, onClose }: { id: string; mobile: boolean; onClose: () => void }) {
-  return id === "minigames" ? <Sealed onClose={onClose} /> : <CardView id={id} mobile={mobile} onClose={onClose} />;
+  if (id === "minigames") return <Sealed onClose={onClose} />;
+  const card = CARDS[id];
+  if (!card) return null;
+  return <Visit card={card} mobile={mobile} onClose={onClose} />;
 }
 
-function CardView({ id, mobile, onClose }: { id: string; mobile: boolean; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { ref.current?.showModal(); }, []);
-  const c = CARDS[id];
-  const quiet = mobile && c.open?.desktopOnly;
+function Visit({ card: c, mobile, onClose }: { card: Card; mobile: boolean; onClose: () => void }) {
+  const [about, setAbout] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [late, setLate] = useState(false);
+  const quiet = Boolean(mobile && c.open?.desktopOnly);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    const timer = window.setTimeout(() => setLate(true), 8000);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.clearTimeout(timer);
+    };
+  }, [onClose]);
+
   return (
-    <dialog ref={ref} className="pcard" style={{ "--c": c.color } as CSSProperties} aria-label={c.title} onClose={onClose}
-      onClick={(e) => { if (e.target === ref.current) ref.current.close(); }}
-      onKeyDown={(e) => e.stopPropagation()}>
-      <button className="pcard-x" aria-label="Закрыть" onClick={() => ref.current?.close()}>×</button>
-      <div className="pcard-in">
-        <div className="pcard-shots">
-          {c.shots.map(([f, alt]) => (
-            <a key={f} href={`./gallery/${f}.jpg`} target="_blank" rel="noreferrer"><img src={`./gallery/${f}.jpg`} alt={alt} /></a>
-          ))}
-        </div>
-        <div className="pcard-body">
-          <p className="pcard-kind">{c.kind}{c.shots.length > 1 && " · листайте снимки"}</p>
+    <div className="visit" style={{ "--c": c.color, "--c2": c.tint } as CSSProperties} role="dialog" aria-modal="true" aria-label={c.title} onKeyDown={(e) => e.stopPropagation()}>
+      <button type="button" className="visit-scrim" aria-label="Закрыть" onClick={onClose} />
+      <div className="visit-card">
+        <header className="visit-head">
+          <p className="visit-kicker">{c.kind}</p>
           <h2>{c.title}</h2>
-          <p>{c.lead}</p>
-          <ul>{c.facts.map((f) => <li key={f}>{f}</li>)}</ul>
-          <p className="pcard-note">{c.note}</p>
-          <div className="pcard-acts">
-            {c.open && <a className={quiet ? "" : "is-main"} href={c.open.href} target="_blank" rel="noreferrer">{quiet ? "Всё равно открыть" : c.open.label} ↗</a>}
-            {c.code && <a href={c.code} target="_blank" rel="noreferrer">Код на GitHub</a>}
+          <button type="button" className="visit-close" onClick={onClose}>К острову</button>
+        </header>
+        {about ? (
+          <div className="visit-body">
+            <div className="visit-copy">
+              <p className="visit-lead">{c.lead}</p>
+              <ul className="visit-features">{c.facts.map((f) => <li key={f}><b>{f}</b></li>)}</ul>
+              <p className="visit-now">{c.note}</p>
+              <div className="visit-actions">
+                <button type="button" className="visit-enter" onClick={() => setAbout(false)}>К вещи</button>
+                {c.code && <a href={c.code} target="_blank" rel="noreferrer">Код на GitHub</a>}
+              </div>
+            </div>
+            {c.shots.length > 0 && (
+              <div className="visit-stage">
+                <img className="visit-frame" src={`./gallery/${c.shots[0][0]}.jpg`} alt={c.shots[0][1]} />
+              </div>
+            )}
           </div>
-        </div>
+        ) : (
+          <div className="visit-body visit-body--live">
+            <div className="visit-play">
+              <div className="visit-livebar">
+                <span>{quiet ? c.note : c.note}</span>
+                <span>
+                  <button type="button" className="visit-close" onClick={() => setAbout(true)}>О проекте</button>
+                  {c.open && <> · <a href={c.open.href} target="_blank" rel="noreferrer">{quiet ? "Всё равно открыть" : c.open.label}</a></>}
+                </span>
+              </div>
+              {!ready && <p className="visit-reply">{late ? "Если окно пустое, откройте проект отдельно." : `Открываю ${c.title}`}</p>}
+              <iframe
+                title={c.title}
+                src={c.live}
+                allow="autoplay; clipboard-read; clipboard-write; fullscreen"
+                onLoad={() => setReady(true)}
+              />
+            </div>
+          </div>
+        )}
       </div>
-    </dialog>
+    </div>
   );
 }

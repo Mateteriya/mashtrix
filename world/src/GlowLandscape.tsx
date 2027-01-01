@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
-import { BRAIN_TOP, WATER_Y, brainRadius, makeRim, makeRimGlow, RX, RZ } from "./BrainLandscape";
+import { BRAIN_TOP, WATER_Y, brainRadius, brainSurfaceY, makeRim, makeRimGlow, RX, RZ, syncPads } from "./BrainLandscape";
 import { GROUND_IDS, useLayoutVersion, type LayoutId } from "./layout";
 import { HOUSE_HOME_X, HOUSE_HOME_Z, sceneLayout, scenePose } from "./vista";
 import { WAKE } from "./wake";
+import { landLook } from "./landHue";
 import { isMobile } from "./mobile";
 
 const PHONE = isMobile();
@@ -41,6 +42,10 @@ const surface = /* glsl */ `
   uniform float uTime;
   uniform float uLight;
   uniform float uGlow;
+  uniform float uPaint;
+  uniform float uMix;
+  uniform vec3 uTintA;
+  uniform vec3 uTintB;
   varying vec3 vPos;
   varying vec3 vN;
   varying vec3 vV;
@@ -79,12 +84,21 @@ const surface = /* glsl */ `
     float shore = smoothstep(0.78, 1.02, vEdge);
     float fade = 1.0 - smoothstep(0.9, 1.03, vEdge);
     col = mix(col, mix(violet, cyan, veil), shore * 0.28);
+    if (uPaint > 0.001) {
+      float washMix = uMix * smoothstep(0.0, 1.0, 0.5 + 0.5 * sin(p.x * 0.16 + p.y * 0.09 + uTime * 0.05));
+      vec3 tint = mix(uTintA, uTintB, washMix);
+      float luma0 = max(dot(col, vec3(0.2126, 0.7152, 0.0722)), 0.01);
+      vec3 painted = tint * ((0.038 + luma0 * 1.15) / max(dot(tint, vec3(0.2126, 0.7152, 0.0722)), 0.001));
+      col = mix(col, painted, uPaint);
+    }
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    col *= min(1.0, 0.024 / max(luma, 0.0001));
+    col *= min(1.0, mix(0.024, 0.062, uPaint) / max(luma, 0.0001));
 
     float lit = 0.32 + 0.68 * uLight;
     col *= lit * (0.72 + 0.28 * uGlow);
-    float alpha = (0.04 + fres * 0.03 + shore * 0.28) * fade * (0.55 + 0.45 * uLight);
+    float ridge = smoothstep(2.28, 2.92, vPos.y);
+    col += mix(vec3(0.012, 0.006, 0.034), uTintA * 0.055, uPaint) * ridge;
+    float alpha = (0.10 + fres * 0.08 + shore * 0.28 + ridge * 0.18 + uPaint * 0.2) * fade * (0.55 + 0.45 * uLight);
     gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -98,8 +112,17 @@ const phoneSurface = surface.replace(/float shore = [\s\S]*?gl_FragColor = [^;]*
     float swell = sin(p.x * 0.7 + sin(p.y * 0.5 + uTime * 0.2) * 1.6) * sin(p.y * 0.8 - uTime * 0.15);
     vec3 body = mix(vec3(0.018, 0.006, 0.07), vec3(0.004, 0.03, 0.08), veil);
     col = body * (0.1 + key * key * 1.3) * (0.75 + 0.35 * swell) + col;
+    if (uPaint > 0.001) {
+      float washMix = uMix * smoothstep(0.0, 1.0, 0.5 + 0.5 * sin(p.x * 0.16 + p.y * 0.09 + uTime * 0.05));
+      vec3 tint = mix(uTintA, uTintB, washMix);
+      float luma0 = max(dot(col, vec3(0.2126, 0.7152, 0.0722)), 0.012);
+      vec3 painted = tint * ((0.05 + luma0 * 1.05) / max(dot(tint, vec3(0.2126, 0.7152, 0.0722)), 0.001));
+      col = mix(col, painted, uPaint);
+    }
     float fade = 1.0 - smoothstep(0.55, 1.0, vEdge);
-    float alpha = (0.45 + 0.2 * dome) * fade * (0.4 + 0.6 * uLight);
+    float ridge = smoothstep(2.28, 2.92, vPos.y);
+    col += mix(vec3(0.02, 0.01, 0.05), uTintA * 0.07, uPaint) * ridge * key;
+    float alpha = (0.52 + 0.18 * dome + ridge * 0.12 + uPaint * 0.1) * fade * (0.4 + 0.6 * uLight);
     gl_FragColor = vec4(col * (0.4 + 0.6 * uLight), alpha);`);
 
 const WAVE_SPAN = 4.0;
@@ -108,6 +131,10 @@ const waveFrag = /* glsl */ `
   #define N ${SOURCES.length}
   uniform float uTime;
   uniform float uWaves;
+  uniform float uPaint;
+  uniform float uMix;
+  uniform vec3 uTintA;
+  uniform vec3 uTintB;
   uniform vec3 uSrc[N];
   uniform float uFree[N];
   uniform vec3 uCol[N];
@@ -186,6 +213,13 @@ const waveFrag = /* glsl */ `
       float cap = 0.36 + meet * 0.16;
       if (peak > cap) wave *= cap / peak;
       col = wave * uWaves * ${PHONE ? "0.75" : "1.0"};
+      if (uPaint > 0.001) {
+        float washMix = uMix * smoothstep(-10.0, 10.0, p.x);
+        vec3 tint = mix(uTintA, uTintB, washMix);
+        float peak = max(col.r, max(col.g, col.b));
+        vec3 washed = tint * peak;
+        col = mix(col, washed, uPaint * 0.92);
+      }
     }
 
     gl_FragColor = vec4(col, 1.0);
@@ -243,10 +277,11 @@ function smoothstep(edge0: number, edge1: number, x: number) {
   return t * t * (3 - 2 * t);
 }
 
-/** Flat mist sheet: brain outline only, no gyri relief. Pads stay level for the buildings. */
+/** Glowing relief: the gyri catch light and colour, pads stay level for the buildings. */
 function makeMist() {
-  const nx = 96;
-  const nz = 78;
+  syncPads();
+  const nx = PHONE ? 112 : 148;
+  const nz = PHONE ? 90 : 120;
   const x0 = -RX * 1.18;
   const z0 = -RZ * 1.22;
   const x1 = RX * 1.18;
@@ -268,9 +303,7 @@ function makeMist() {
       const onPad = pads.some(([px, pz]) => Math.hypot(x - px, z - pz) < 1.7);
       const ok = d <= 1.02 || onPad;
       inside.push(ok);
-      const shore = smoothstep(0.82, 1.04, d);
-      const y = ok ? BRAIN_TOP - shore * 0.18 : BRAIN_TOP - 1.4;
-      positions.push(x, y, z);
+      positions.push(x, ok ? brainSurfaceY(x, z) : BRAIN_TOP - 1.8, z);
       edges.push(d);
     }
   }
@@ -293,6 +326,7 @@ function makeMist() {
 }
 
 function makeStars(clearHouse = false) {
+  syncPads();
   const positions: number[] = [];
   const colors: number[] = [];
   const color = new THREE.Color();
@@ -301,7 +335,7 @@ function makeStars(clearHouse = false) {
     const z = (Math.random() - 0.5) * RZ * 2.25;
     if (brainRadius(x, z) > 1.02) continue;
     if (clearHouse && Math.hypot(x - HOUSE_HOME_X, z - HOUSE_HOME_Z) < 3.2) continue;
-    positions.push(x, BRAIN_TOP + 0.04 + Math.random() * 1.7, z);
+    positions.push(x, brainSurfaceY(x, z) + 0.08 + Math.random() * 1.55, z);
     const glow = Math.random();
     const tint = glow > 0.84 ? "#2ad8ff" : glow > 0.68 ? "#3d74ff" : glow > 0.52 ? "#5a46ff" : glow > 0.36 ? "#9a3dff" : glow > 0.2 ? "#1ecfc0" : "#c43dff";
     color.set(tint);
@@ -311,14 +345,6 @@ function makeStars(clearHouse = false) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  return geo;
-}
-
-function liftRim(geo: THREE.BufferGeometry, y: number) {
-  const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) p.setY(i, y);
-  p.needsUpdate = true;
-  geo.computeVertexNormals();
   return geo;
 }
 
@@ -350,6 +376,10 @@ export function GlowLandscape({ waves = true, rich = true, vista = false }: { wa
       uTime: { value: 0 },
       uLight: { value: 1 },
       uGlow: { value: 1 },
+      uPaint: { value: 0 },
+      uMix: { value: 0 },
+      uTintA: { value: new THREE.Color("#6a58c4") },
+      uTintB: { value: new THREE.Color("#3d74ff") },
       uWaves: { value: 1 },
       uSrc: { value: SOURCES.map((s) => { const p = scenePose(s.id); return new THREE.Vector3(p.x, p.z, s.radius); }) },
       uCol: { value: SOURCES.map((s) => new THREE.Color(s.color)) },
@@ -357,10 +387,18 @@ export function GlowLandscape({ waves = true, rich = true, vista = false }: { wa
     },
   }), []);
   const waveGeo = useMemo(() => {
-    const g = new THREE.PlaneGeometry(RX * WAVE_SPAN, RZ * WAVE_SPAN);
+    syncPads();
+    const g = new THREE.PlaneGeometry(RX * WAVE_SPAN, RZ * WAVE_SPAN, PHONE ? 72 : 104, PHONE ? 58 : 84);
     g.rotateX(-Math.PI / 2);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i);
+      const z = p.getZ(i);
+      p.setY(i, brainRadius(x, z) < 1.08 ? brainSurfaceY(x, z) + 0.035 : WATER_Y);
+    }
+    p.needsUpdate = true;
     return g;
-  }, []);
+  }, [tick]);
   const waveMat = useMemo(() => {
     const S = 192;
     const data = new Uint8Array(S * S * 4);
@@ -391,29 +429,57 @@ export function GlowLandscape({ waves = true, rich = true, vista = false }: { wa
   const dust = useMemo(() => makeStars(false), []);
   const vistaDust = useMemo(() => makeStars(true), []);
   const dustMat = useRef<THREE.PointsMaterial>(null);
-  const rim = useMemo(() => liftRim(makeRim(), BRAIN_TOP + 0.02), []);
-  const rimGlow = useMemo(() => liftRim(makeRimGlow(), BRAIN_TOP + 0.01), []);
+  const rim = useMemo(() => makeRim(), [tick]);
+  const rimGlow = useMemo(() => makeRimGlow(), [tick]);
   const rimMat = useRef<THREE.MeshBasicMaterial>(null);
   const rimGlowMat = useRef<THREE.MeshBasicMaterial>(null);
+  const shellTint = useMemo(() => ["#5a34d0", "#6a3ad8", "#4a2ab0"].map((c) => new THREE.Color(c)), []);
+  const rimBase = useMemo(() => new THREE.Color("#6a58c4"), []);
+  const rimGlowBase = useMemo(() => new THREE.Color("#6d5ad6"), []);
+  const dustBase = useMemo(() => new THREE.Color("#ffffff"), []);
+  const waveBase = useMemo(() => SOURCES.map((s) => new THREE.Color(s.color)), []);
 
   useFrame(({ clock }, dt) => {
     const t = clock.elapsedTime;
+    const look = landLook();
+    const k = 1 - Math.exp(-dt * 3.2);
     group.current?.scale.setScalar(1 + Math.sin(t * 0.45) * 0.004);
     material.uniforms.uTime.value = t;
     material.uniforms.uLight.value = WAKE.light;
     material.uniforms.uGlow.value = WAKE.glow;
+    material.uniforms.uPaint.value += (look.paint - material.uniforms.uPaint.value) * k;
+    material.uniforms.uMix.value += (look.mix - material.uniforms.uMix.value) * k;
+    (material.uniforms.uTintA.value as THREE.Color).lerp(look.a, k);
+    (material.uniforms.uTintB.value as THREE.Color).lerp(look.b, k);
+    const paint = material.uniforms.uPaint.value as number;
+    const tintA = material.uniforms.uTintA.value as THREE.Color;
+    const tintB = material.uniforms.uTintB.value as THREE.Color;
+    const cols = material.uniforms.uCol.value as THREE.Color[];
+    for (let i = 0; i < SOURCES.length; i++) cols[i].copy(waveBase[i]).lerp(i % 2 ? tintB : tintA, paint * 0.55);
     const src = material.uniforms.uSrc.value as THREE.Vector3[];
     for (let i = 0; i < SOURCES.length; i++) {
       const p = scenePose(SOURCES[i].id);
       src[i].set(p.x, p.z, SOURCES[i].radius);
     }
-    if (dustMat.current) dustMat.current.opacity = (0.78 + Math.sin(t * 0.55) * 0.08) * (0.25 + 0.75 * WAKE.light);
-    if (rimMat.current) rimMat.current.opacity = 0.18 + 0.32 * WAKE.light;
-    if (rimGlowMat.current) rimGlowMat.current.opacity = 0.04 + 0.1 * WAKE.links;
+    if (dustMat.current) {
+      dustMat.current.opacity = (0.78 + Math.sin(t * 0.55) * 0.08) * (0.25 + 0.75 * WAKE.light);
+      dustMat.current.color.copy(dustBase).lerp(tintA, paint * 0.72);
+    }
+    if (rimMat.current) {
+      rimMat.current.opacity = 0.18 + 0.32 * WAKE.light;
+      rimMat.current.color.copy(rimBase).lerp(tintA, paint);
+    }
+    if (rimGlowMat.current) {
+      rimGlowMat.current.opacity = 0.04 + 0.1 * WAKE.links;
+      rimGlowMat.current.color.copy(rimGlowBase).lerp(tintB, paint);
+    }
     const w = material.uniforms.uWaves;
     const want = waves ? WAKE.links : 0;
     w.value += (want - w.value) * (1 - Math.exp(-dt * 3));
-    for (const s of shells) s.uniforms.uTime.value = t;
+    for (let i = 0; i < shells.length; i++) {
+      shells[i].uniforms.uTime.value = t;
+      (shells[i].uniforms.uTint.value as THREE.Color).copy(shellTint[i]).lerp(i === 1 ? tintB : tintA, paint);
+    }
   });
 
   return (
@@ -426,7 +492,7 @@ export function GlowLandscape({ waves = true, rich = true, vista = false }: { wa
       </mesh>
       </>}
       <mesh geometry={land} material={material} renderOrder={2} />
-      <mesh geometry={waveGeo} material={waveMat} position-y={WATER_Y + 0.042} renderOrder={4} raycast={() => null} />
+      <mesh geometry={waveGeo} material={waveMat} renderOrder={4} raycast={() => null} />
       <points geometry={vista ? vistaDust : dust} renderOrder={3} raycast={() => null}>
         <pointsMaterial key={vista ? "vista" : "island"} ref={dustMat} vertexColors size={0.1} sizeAttenuation transparent opacity={0.9} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </points>
