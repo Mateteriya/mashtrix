@@ -1,1 +1,0 @@
-const r=280,s=96;function i(e){return(e??"").trim()}function c(e){const t=i(e);return t?t.length>280?t.slice(0,280):t:null}function l(e,t=96){const n=i(e);return n?n.length<=t?{text:n,clipped:!1}:{text:`${n.slice(0,t).trimEnd()}…`,clipped:!0}:{text:"",clipped:!1}}export{r as W,s as a,c,i as n,l as p};
